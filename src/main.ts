@@ -80,20 +80,33 @@ function resolveView(route: Route, content: ContentBundle): View {
  * Puts an owner "Edit" button at the top of each section. The button scrolls to the
  * matching collection in the owner panel, or opens the site-text editor directly.
  */
-function ownerButton(action: 'edit' | 'new' | 'toggle-hidden' | 'delete' | 'toggle-section' | 'toggle-footer', collection: string, id?: string): HTMLButtonElement {
+function ownerButton(
+  action: 'edit' | 'new' | 'toggle-hidden' | 'delete' | 'toggle-section' | 'toggle-footer',
+  collection: string,
+  id?: string,
+): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = action === 'edit' ? 'owner-inline-edit' : 'owner-inline-add';
   button.dataset.action = action;
   button.dataset.collection = collection;
   if (id !== undefined) button.dataset.id = id;
-  button.textContent = ({ edit: 'Edit', new: '+ Add', 'toggle-hidden': 'Hide', delete: 'Delete', 'toggle-section': 'Hide section', 'toggle-footer': 'Hide footer' })[action];
+  button.textContent = {
+    edit: 'Edit',
+    new: '+ Add',
+    'toggle-hidden': 'Hide',
+    delete: 'Delete',
+    'toggle-section': 'Hide section',
+    'toggle-footer': 'Hide footer',
+  }[action];
   return button;
 }
 
 /** Adds contextual controls beside the content, matching the reference dapp. */
 function addInlineOwnerControls(app: HTMLElement, raw: ContentBundle): void {
-  for (const target of app.querySelectorAll<HTMLElement>('[data-owner-collection][data-owner-id]')) {
+  for (const target of app.querySelectorAll<HTMLElement>(
+    '[data-owner-collection][data-owner-id]',
+  )) {
     const collection = target.dataset.ownerCollection;
     const id = target.dataset.ownerId;
     if (collection && id && target.querySelector(':scope > .owner-inline-edit') === null) {
@@ -101,7 +114,10 @@ function addInlineOwnerControls(app: HTMLElement, raw: ContentBundle): void {
       target.append(ownerButton('edit', collection, id));
       const actions = document.createElement('div');
       actions.className = 'owner-card-actions';
-      actions.append(ownerButton('toggle-hidden', collection, id), ownerButton('delete', collection, id));
+      actions.append(
+        ownerButton('toggle-hidden', collection, id),
+        ownerButton('delete', collection, id),
+      );
       target.append(actions);
     }
   }
@@ -137,7 +153,12 @@ function addInlineOwnerControls(app: HTMLElement, raw: ContentBundle): void {
       label.textContent = entity.title;
       const show = ownerButton('toggle-hidden', collection, entity.id);
       show.textContent = 'Show';
-      row.append(label, show, ownerButton('edit', collection, entity.id), ownerButton('delete', collection, entity.id));
+      row.append(
+        label,
+        show,
+        ownerButton('edit', collection, entity.id),
+        ownerButton('delete', collection, entity.id),
+      );
       recovery.append(row);
     }
   }
@@ -160,7 +181,10 @@ function addInlineOwnerControls(app: HTMLElement, raw: ContentBundle): void {
   };
   for (const [collection, selector] of Object.entries(addTargets)) {
     const target = app.querySelector<HTMLElement>(selector);
-    if (target !== null && target.querySelector(`.owner-inline-add[data-collection="${collection}"]`) === null) {
+    if (
+      target !== null &&
+      target.querySelector(`.owner-inline-add[data-collection="${collection}"]`) === null
+    ) {
       target.append(ownerButton('new', collection));
     }
   }
@@ -208,9 +232,7 @@ async function boot(): Promise<void> {
     ...loaded.raw.articles,
   ];
   const unpublishedIds = new Set(
-    initialEntities
-      .map((entity) => entity.id)
-      .filter((id) => !loaded.publishedIds.includes(id)),
+    initialEntities.map((entity) => entity.id).filter((id) => !loaded.publishedIds.includes(id)),
   );
   const owner: OwnerState = await resolveOwner({
     ownerName: publishingName,
@@ -228,12 +250,24 @@ async function boot(): Promise<void> {
     teardownMedia?.();
     teardownOwner?.();
     teardownOwner = null;
-    const content = resolveOwnerContactLinks(isOwner(owner) ? {
-      ...loaded.bundle,
-      site: { ...loaded.bundle.site, payload: { ...loaded.bundle.site.payload,
-        sections: loaded.raw.site.payload.sections.map((section) => ({ ...section, visible: true })),
-      } },
-    } : loaded.bundle, publishingName);
+    const content = resolveOwnerContactLinks(
+      isOwner(owner)
+        ? {
+            ...loaded.bundle,
+            site: {
+              ...loaded.bundle.site,
+              payload: {
+                ...loaded.bundle.site.payload,
+                sections: loaded.raw.site.payload.sections.map((section) => ({
+                  ...section,
+                  visible: true,
+                })),
+              },
+            },
+          }
+        : loaded.bundle,
+      publishingName,
+    );
     const view = resolveView(route, content);
     const activeHref =
       route.kind === 'home' && route.anchor !== undefined ? `#${route.anchor}` : '';

@@ -491,12 +491,29 @@ function checkSite(payload: Record<string, unknown>, path: string, errors: strin
 }
 
 const DEFAULT_UI_SHAPE: Readonly<Record<keyof SiteUiCopy, true>> = {
-  articlesLabel: true, homeLabel: true, portfolioLabel: true, portfolioIntro: true,
-  portfolioEmpty: true, viewAllProjects: true, viewProject: true, worksHeading: true,
-  worksDescription: true, worksNote: true, worksCta: true, postsHeading: true,
-  postsDescription: true, postsNote: true, readMore: true, galleryHeading: true,
-  aboutProjectHeading: true, openProjectHeading: true, backToProjects: true,
-  notFoundTitle: true, notFoundHeading: true, notFoundMessage: true, backHome: true,
+  articlesLabel: true,
+  homeLabel: true,
+  portfolioLabel: true,
+  portfolioIntro: true,
+  portfolioEmpty: true,
+  viewAllProjects: true,
+  viewProject: true,
+  worksHeading: true,
+  worksDescription: true,
+  worksNote: true,
+  worksCta: true,
+  postsHeading: true,
+  postsDescription: true,
+  postsNote: true,
+  readMore: true,
+  galleryHeading: true,
+  aboutProjectHeading: true,
+  openProjectHeading: true,
+  backToProjects: true,
+  notFoundTitle: true,
+  notFoundHeading: true,
+  notFoundMessage: true,
+  backHome: true,
 };
 
 function checkPayload(kind: EntityKind, payload: unknown, path: string, errors: string[]): void {
@@ -625,7 +642,11 @@ export function validateEntity(value: unknown, path = 'entity'): ValidationResul
   }
 
   checkPayload(value.kind, value.payload, `${path}.payload`, errors);
-  if (value.richText !== undefined && (!isRecord(value.richText) || Object.values(value.richText).some((item) => typeof item !== 'string'))) {
+  if (
+    value.richText !== undefined &&
+    (!isRecord(value.richText) ||
+      Object.values(value.richText).some((item) => typeof item !== 'string'))
+  ) {
     errors.push(`${path}.richText: expected text formatting map`);
   }
 

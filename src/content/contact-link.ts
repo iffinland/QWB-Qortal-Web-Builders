@@ -14,9 +14,14 @@ export function resolveOwnerContactLinks<T>(value: T, publishingName: string | n
   const visit = (item: unknown): unknown => {
     if (Array.isArray(item)) return item.map(visit);
     if (item !== null && typeof item === 'object') {
-      return Object.fromEntries(Object.entries(item).map(([key, child]) => [key,
-        key === 'href' && typeof child === 'string' ? normalizeContactLink(child, publishingName) : visit(child),
-      ]));
+      return Object.fromEntries(
+        Object.entries(item).map(([key, child]) => [
+          key,
+          key === 'href' && typeof child === 'string'
+            ? normalizeContactLink(child, publishingName)
+            : visit(child),
+        ]),
+      );
     }
     return item;
   };

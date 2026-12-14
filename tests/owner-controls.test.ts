@@ -4,11 +4,14 @@ import { structuredControl, syncStructured } from '../src/owner/controls';
 describe('friendly owner controls', () => {
   it('serializes edited navigation rows for the existing validated form model', () => {
     const root = document.createElement('form');
-    root.innerHTML = structuredControl('nav', 'Navigation', 'Services | #services\nContact | #contact') ?? '';
+    root.innerHTML =
+      structuredControl('nav', 'Navigation', 'Services | #services\nContact | #contact') ?? '';
     const inputs = root.querySelectorAll<HTMLInputElement>('[data-cell]');
     inputs[0]!.value = 'Our services';
     syncStructured(root);
-    expect(root.querySelector('textarea')?.value).toBe('Our services | #services\nContact | #contact');
+    expect(root.querySelector('textarea')?.value).toBe(
+      'Our services | #services\nContact | #contact',
+    );
   });
 
   it('keeps section ids fixed while converting visibility switches to stored values', () => {

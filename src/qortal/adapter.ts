@@ -244,8 +244,7 @@ export function createBridgeWriter(bridge: QortalBridge): QdnWriter {
         data64: await fileToBase64(file),
         encoding: 'base64',
       });
-      const accepted =
-        typeof response === 'object' && response !== null && 'signature' in response;
+      const accepted = typeof response === 'object' && response !== null && 'signature' in response;
       if (!accepted) throw new Error('the platform did not confirm the media publish');
     },
   };

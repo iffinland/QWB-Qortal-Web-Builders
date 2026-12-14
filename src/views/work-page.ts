@@ -31,9 +31,10 @@ export function createWorkView(content: ContentBundle, work: WorkEntity): View {
 
   const videoBlock = video === undefined ? '' : renderVideo(video);
 
-  const paragraphs = work.richText?.description !== undefined ? richContent(work, 'description', description.join('\n')) : description
-    .map((paragraph) => `              <p>${escapeHtml(paragraph)}</p>`)
-    .join('\n');
+  const paragraphs =
+    work.richText?.description !== undefined
+      ? richContent(work, 'description', description.join('\n'))
+      : description.map((paragraph) => `              <p>${escapeHtml(paragraph)}</p>`).join('\n');
 
   const linkButtons = links
     .map(

@@ -17,7 +17,9 @@ describe('editor media and rich text', () => {
     expect(read).toBe('test bytes');
   });
   it('keeps formatting and Qortal links while stripping executable content', () => {
-    const html = sanitizeRichText('<p><b>Bold</b><a href="qortal://APP/Q-Mail">Mail</a><a href="javascript:alert(1)">bad</a><img src=x onerror=alert(1)><script>alert(1)</script></p>');
+    const html = sanitizeRichText(
+      '<p><b>Bold</b><a href="qortal://APP/Q-Mail">Mail</a><a href="javascript:alert(1)">bad</a><img src=x onerror=alert(1)><script>alert(1)</script></p>',
+    );
     expect(html).toContain('<b>Bold</b>');
     expect(html).toContain('href="qortal://APP/Q-Mail"');
     expect(html).not.toMatch(/javascript:|onerror|<script|<img/);

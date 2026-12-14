@@ -12,18 +12,25 @@ export function mountQdnMedia(root: HTMLElement, bridge: QortalBridge | null): (
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const cleanups: (() => void)[] = [];
   const scan = (): void => {
-    for (const media of root.querySelectorAll<HTMLImageElement | HTMLVideoElement>('img[data-qdn-identifier], video[data-qdn-identifier]')) {
+    for (const media of root.querySelectorAll<HTMLImageElement | HTMLVideoElement>(
+      'img[data-qdn-identifier], video[data-qdn-identifier]',
+    )) {
       if (seen.has(media)) continue;
       seen.add(media);
       let attempts = 0;
       let retryPending = false;
-      const ref = { service: media.dataset.qdnService, name: media.dataset.qdnName, identifier: media.dataset.qdnIdentifier };
+      const ref = {
+        service: media.dataset.qdnService,
+        name: media.dataset.qdnName,
+        identifier: media.dataset.qdnIdentifier,
+      };
       const resolve = async (): Promise<void> => {
         if (stopped || !media.isConnected) return;
         attempts += 1;
         try {
           if (bridge) {
-            if (attempts > 1) await bridge.request({ action: 'GET_QDN_RESOURCE_STATUS', ...ref, build: true });
+            if (attempts > 1)
+              await bridge.request({ action: 'GET_QDN_RESOURCE_STATUS', ...ref, build: true });
             const url = await bridge.request({ action: 'GET_QDN_RESOURCE_URL', ...ref });
             if (stopped || !media.isConnected) return;
             if (typeof url === 'string' && /^(?:https?:\/\/|\/arbitrary\/)/i.test(url)) {
@@ -45,7 +52,11 @@ export function mountQdnMedia(root: HTMLElement, bridge: QortalBridge | null): (
       const retry = (): void => {
         if (attempts >= 10 || stopped || retryPending) return;
         retryPending = true;
-        const timer = setTimeout(() => { retryPending = false; timers.delete(timer); void resolve(); }, 3000);
+        const timer = setTimeout(() => {
+          retryPending = false;
+          timers.delete(timer);
+          void resolve();
+        }, 3000);
         timers.add(timer);
       };
       media.addEventListener('error', retry);
@@ -56,5 +67,10 @@ export function mountQdnMedia(root: HTMLElement, bridge: QortalBridge | null): (
   const observer = new MutationObserver(scan);
   observer.observe(root, { childList: true, subtree: true });
   scan();
-  return () => { stopped = true; observer.disconnect(); timers.forEach(clearTimeout); cleanups.forEach((fn) => fn()); };
+  return () => {
+    stopped = true;
+    observer.disconnect();
+    timers.forEach(clearTimeout);
+    cleanups.forEach((fn) => fn());
+  };
 }

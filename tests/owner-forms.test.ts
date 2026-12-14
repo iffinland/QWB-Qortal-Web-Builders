@@ -59,10 +59,7 @@ describe('owner form model', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.errors).toEqual(
-      expect.arrayContaining([
-        expect.stringContaining('slug'),
-        'Add at least one Qortal link.',
-      ]),
+      expect.arrayContaining([expect.stringContaining('slug'), 'Add at least one Qortal link.']),
     );
   });
 

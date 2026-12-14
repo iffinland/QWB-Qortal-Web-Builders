@@ -221,10 +221,18 @@ function renderItem(key: CollectionKey, entity: AnyEntity, index: number, count:
 }
 
 function renderField(spec: FieldSpec, value: string | boolean): string {
-  if (['description', 'summary', 'body', 'intro', 'note', 'heroSubtitle', 'contactIntro'].includes(spec.name)) {
+  if (
+    ['description', 'summary', 'body', 'intro', 'note', 'heroSubtitle', 'contactIntro'].includes(
+      spec.name,
+    )
+  ) {
     return richControl(spec.name, spec.label, typeof value === 'string' ? value : '');
   }
-  const structured = structuredControl(spec.name, spec.label, typeof value === 'string' ? value : '');
+  const structured = structuredControl(
+    spec.name,
+    spec.label,
+    typeof value === 'string' ? value : '',
+  );
   if (structured !== null) return structured;
   const id = `owner-field-${spec.name}`;
   const help = spec.help ? `<small class="owner-meta">${escapeHtml(spec.help)}</small>` : '';
@@ -266,8 +274,12 @@ function findEntity(raw: ContentBundle, key: string, id: string): AnyEntity | un
 function replaceEntity(raw: ContentBundle, key: string, next: AnyEntity): ContentBundle {
   if (key === 'site') return { ...raw, site: next as ContentBundle['site'] };
   const list = raw[key as CollectionKey] as readonly AnyEntity[];
-  return { ...raw, [key]: list.some((entity) => entity.id === next.id)
-    ? list.map((entity) => (entity.id === next.id ? next : entity)) : [...list, next] };
+  return {
+    ...raw,
+    [key]: list.some((entity) => entity.id === next.id)
+      ? list.map((entity) => (entity.id === next.id ? next : entity))
+      : [...list, next],
+  };
 }
 
 function describeOutcome(outcome: SaveOutcome): string {
@@ -310,7 +322,9 @@ export function mountOwnerConsole(root: HTMLElement, options: OwnerConsoleOption
   actionNotice.setAttribute('role', 'status');
   root.append(actionNotice);
   const previewUrls: string[] = [];
-  const clearPreviews = (): void => { previewUrls.splice(0).forEach((url) => URL.revokeObjectURL(url)); };
+  const clearPreviews = (): void => {
+    previewUrls.splice(0).forEach((url) => URL.revokeObjectURL(url));
+  };
 
   const openEditor = (
     key: string,
@@ -324,7 +338,10 @@ export function mountOwnerConsole(root: HTMLElement, options: OwnerConsoleOption
     const values = toValues(base);
     for (const [field, value] of Object.entries(values)) {
       if (typeof value === 'string' && value.includes(OWNER_QMAIL)) {
-        values[field] = value.replaceAll(OWNER_QMAIL, normalizeContactLink(OWNER_QMAIL, options.deps.name));
+        values[field] = value.replaceAll(
+          OWNER_QMAIL,
+          normalizeContactLink(OWNER_QMAIL, options.deps.name),
+        );
       }
     }
     const fields = FORM_FIELDS[base.kind]
@@ -334,13 +351,15 @@ export function mountOwnerConsole(root: HTMLElement, options: OwnerConsoleOption
     for (const field of fieldsBox.querySelectorAll<HTMLElement>('[data-rich-field]')) {
       const storedHtml = base.richText?.[field.dataset.richField ?? ''];
       const richEditor = field.querySelector<HTMLElement>('[contenteditable]');
-      if (storedHtml !== undefined && richEditor) richEditor.innerHTML = sanitizeRichText(storedHtml);
+      if (storedHtml !== undefined && richEditor)
+        richEditor.innerHTML = sanitizeRichText(storedHtml);
       else if (base.kind === 'article' && field.dataset.richField === 'body' && richEditor) {
         richEditor.innerHTML = sanitizeRichText(renderArticleBody(base.payload.blocks));
       }
     }
     const heading = root.querySelector('#owner-editor-heading');
-    if (heading) heading.textContent = `${base.rev === 0 && base.title === '' ? 'Add' : 'Edit'} ${KIND_LABELS[base.kind].toLowerCase()}`;
+    if (heading)
+      heading.textContent = `${base.rev === 0 && base.title === '' ? 'Add' : 'Edit'} ${KIND_LABELS[base.kind].toLowerCase()}`;
     if (base.kind === 'site') {
       const groups: [string, string[]][] = [
         ['Brand and images', ['title', 'tagline', 'since', 'logo', 'mark']],
@@ -470,7 +489,9 @@ export function mountOwnerConsole(root: HTMLElement, options: OwnerConsoleOption
       openEditor(
         key,
         editableBase,
-        unpublished ? `${entity.title} (first publish)` : `${entity.title} (revision ${entity.rev})`,
+        unpublished
+          ? `${entity.title} (first publish)`
+          : `${entity.title} (revision ${entity.rev})`,
         unpublished ? null : entity.rev,
       );
       return;
@@ -480,12 +501,18 @@ export function mountOwnerConsole(root: HTMLElement, options: OwnerConsoleOption
       const sectionId = button.dataset.section;
       const expectedRev = options.unpublishedIds?.includes(entity.id) ? null : entity.rev;
       const candidate: AnyEntity = {
-        ...entity, rev: (expectedRev ?? 0) + 1, updatedAt: now(),
-        payload: { ...entity.payload,
-          ...(action === 'toggle-footer' ? { footerVisible: entity.payload.footerVisible === false } : {}),
+        ...entity,
+        rev: (expectedRev ?? 0) + 1,
+        updatedAt: now(),
+        payload: {
+          ...entity.payload,
+          ...(action === 'toggle-footer'
+            ? { footerVisible: entity.payload.footerVisible === false }
+            : {}),
           sections: entity.payload.sections.map((section) =>
-          section.id === sectionId ? { ...section, visible: !section.visible } : section,
-        ) },
+            section.id === sectionId ? { ...section, visible: !section.visible } : section,
+          ),
+        },
       };
       const outcome = await persist(key, candidate, expectedRev);
       actionNotice.textContent = describeOutcome(outcome);
@@ -509,7 +536,11 @@ export function mountOwnerConsole(root: HTMLElement, options: OwnerConsoleOption
       )
         return;
       const expectedRev = options.unpublishedIds?.includes(entity.id) ? null : entity.rev;
-      const outcome = await persist(key, { ...tombstone(entity, now()), rev: (expectedRev ?? 0) + 1 }, expectedRev);
+      const outcome = await persist(
+        key,
+        { ...tombstone(entity, now()), rev: (expectedRev ?? 0) + 1 },
+        expectedRev,
+      );
       result.textContent = describeOutcome(outcome);
       actionNotice.textContent = describeOutcome(outcome);
       return;
@@ -556,7 +587,9 @@ export function mountOwnerConsole(root: HTMLElement, options: OwnerConsoleOption
     try {
       values = await publishSelectedMedia(base, values, selectedFiles, options.deps);
       for (const field of selectedFiles.keys()) {
-        const control = fieldsBox.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${field}"]`);
+        const control = fieldsBox.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+          `[name="${field}"]`,
+        );
         const value = values[field];
         if (control && typeof value === 'string') control.value = value;
       }
@@ -570,7 +603,11 @@ export function mountOwnerConsole(root: HTMLElement, options: OwnerConsoleOption
       result.textContent = `Not saved, please fix: ${built.errors.join('; ')}`;
       return;
     }
-    const outcome = await persist(key, { ...built.entity, richText: { ...base.richText, ...richSnapshot } }, expectedRev);
+    const outcome = await persist(
+      key,
+      { ...built.entity, richText: { ...base.richText, ...richSnapshot } },
+      expectedRev,
+    );
     if (outcome.status === 'saved') {
       saving = false;
       closeEditor();
@@ -583,7 +620,9 @@ export function mountOwnerConsole(root: HTMLElement, options: OwnerConsoleOption
     const clicked = event.target as Element | null;
     const richButton = clicked?.closest<HTMLButtonElement>('[data-rich-command]');
     if (richButton) {
-      const richEditor = richButton.closest('[data-rich-field]')?.querySelector<HTMLElement>('[contenteditable]');
+      const richEditor = richButton
+        .closest('[data-rich-field]')
+        ?.querySelector<HTMLElement>('[contenteditable]');
       richEditor?.focus();
       const selection = window.getSelection();
       if (richSelection && richEditor?.contains(richSelection.commonAncestorContainer)) {
@@ -624,14 +663,21 @@ export function mountOwnerConsole(root: HTMLElement, options: OwnerConsoleOption
       const preview = row?.parentElement;
       if (row && preview) {
         const index = [...preview.children].indexOf(row);
-        const stored = fieldsBox.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${field}"]`);
+        const stored = fieldsBox.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+          `[name="${field}"]`,
+        );
         if (selectedFiles.has(field)) {
           const pending = selectedFiles.get(field)!;
-          selectedFiles.set(field, pending.then((files) => files.filter((_, position) => position !== index)));
+          selectedFiles.set(
+            field,
+            pending.then((files) => files.filter((_, position) => position !== index)),
+          );
         } else if (stored) {
           const lines = stored.value.split('\n').filter((line) => line.trim());
           lines.splice(index, 1);
-          stored.value = lines.join('\n') || (field === 'images' || field === 'video' ? '' : 'placeholder | No image | No image');
+          stored.value =
+            lines.join('\n') ||
+            (field === 'images' || field === 'video' ? '' : 'placeholder | No image | No image');
         }
         row.remove();
       }
@@ -642,12 +688,19 @@ export function mountOwnerConsole(root: HTMLElement, options: OwnerConsoleOption
       selectedFiles.delete(field);
       const input = fieldsBox.querySelector<HTMLInputElement>(`[data-media-field="${field}"]`);
       if (input) input.value = '';
-      const stored = fieldsBox.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${field}"]`);
-      if (stored && editing) stored.value = mediaUndo ? String(toValues(editing.base)[field] ?? '')
-        : field === 'video' || field === 'images' ? '' : 'placeholder | No image | No image';
+      const stored = fieldsBox.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+        `[name="${field}"]`,
+      );
+      if (stored && editing)
+        stored.value = mediaUndo
+          ? String(toValues(editing.base)[field] ?? '')
+          : field === 'video' || field === 'images'
+            ? ''
+            : 'placeholder | No image | No image';
       const preview = fieldsBox.querySelector<HTMLElement>(`[data-media-preview="${field}"]`);
       if (preview) {
-        if (mediaUndo && stored) preview.innerHTML = mediaPreview(stored.value, field, field === 'video');
+        if (mediaUndo && stored)
+          preview.innerHTML = mediaPreview(stored.value, field, field === 'video');
         else preview.textContent = 'Media removed. Save changes to apply.';
       }
       return;
@@ -656,7 +709,9 @@ export function mountOwnerConsole(root: HTMLElement, options: OwnerConsoleOption
     const remove = clicked?.closest('[data-row-remove]');
     if (add) {
       const group = add.closest<HTMLElement>('[data-structured]');
-      group?.querySelector('[data-rows]')?.insertAdjacentHTML('beforeend', structuredRow(group.dataset.structured ?? ''));
+      group
+        ?.querySelector('[data-rows]')
+        ?.insertAdjacentHTML('beforeend', structuredRow(group.dataset.structured ?? ''));
       return;
     }
     if (remove) {
@@ -664,32 +719,47 @@ export function mountOwnerConsole(root: HTMLElement, options: OwnerConsoleOption
       return;
     }
     const operation = onClick(event);
-    const action = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-action]')?.dataset.action;
+    const action = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-action]')
+      ?.dataset.action;
     if (['delete', 'toggle-hidden', 'toggle-section', 'toggle-footer'].includes(action ?? '')) {
       saving = true;
       actionNotice.textContent = 'Saving…';
-      void operation.catch((error: unknown) => {
-        actionNotice.textContent = error instanceof Error ? error.message : 'Unable to save.';
-      }).finally(() => {
-        saving = false;
-        if (actionNotice.textContent === 'Saving…') actionNotice.textContent = '';
-      });
+      void operation
+        .catch((error: unknown) => {
+          actionNotice.textContent = error instanceof Error ? error.message : 'Unable to save.';
+        })
+        .finally(() => {
+          saving = false;
+          if (actionNotice.textContent === 'Saving…') actionNotice.textContent = '';
+        });
     }
   };
   const handleSubmit = (event: Event): void => {
-    if (saving) { event.preventDefault(); return; }
+    if (saving) {
+      event.preventDefault();
+      return;
+    }
     const promise = onSubmit(event);
     saving = true;
     fieldsBox.inert = true;
     const submit = editor.querySelector<HTMLButtonElement>('[type="submit"]');
-    if (submit) { submit.disabled = true; submit.textContent = 'Saving…'; }
-    void promise.catch((error: unknown) => {
-      result.textContent = error instanceof Error ? error.message : 'Unable to save. Please try again.';
-    }).finally(() => {
-      saving = false;
-      fieldsBox.inert = false;
-      if (submit) { submit.disabled = false; submit.textContent = 'Save changes'; }
-    });
+    if (submit) {
+      submit.disabled = true;
+      submit.textContent = 'Saving…';
+    }
+    void promise
+      .catch((error: unknown) => {
+        result.textContent =
+          error instanceof Error ? error.message : 'Unable to save. Please try again.';
+      })
+      .finally(() => {
+        saving = false;
+        fieldsBox.inert = false;
+        if (submit) {
+          submit.disabled = false;
+          submit.textContent = 'Save changes';
+        }
+      });
   };
   const handleChange = (event: Event): void => {
     const input = event.target as HTMLInputElement | null;
@@ -707,13 +777,16 @@ export function mountOwnerConsole(root: HTMLElement, options: OwnerConsoleOption
     const prepared = Promise.all(files.map(snapshotFile));
     selectedFiles.set(field, prepared);
     result.textContent = 'Preparing media…';
-    void prepared.then(() => {
-      if (selectedFiles.get(field) === prepared) result.textContent = 'Media ready to publish.';
-    }).catch((error: unknown) => {
-      if (selectedFiles.get(field) === prepared) {
-        result.textContent = error instanceof Error ? error.message : 'Unable to read media. Choose it again.';
-      }
-    });
+    void prepared
+      .then(() => {
+        if (selectedFiles.get(field) === prepared) result.textContent = 'Media ready to publish.';
+      })
+      .catch((error: unknown) => {
+        if (selectedFiles.get(field) === prepared) {
+          result.textContent =
+            error instanceof Error ? error.message : 'Unable to read media. Choose it again.';
+        }
+      });
     const preview = root.querySelector<HTMLElement>(`[data-media-preview="${field}"]`);
     if (preview !== null) {
       preview.replaceChildren();
@@ -765,18 +838,34 @@ function mediaIdentifier(entityId: string, field: string, index: number): string
 }
 
 function mediaPreview(text: string, field: string, video: boolean): string {
-  return text.split('\n').filter((line) => line.trim()).map((line) => {
-    const parts = line.split('|').map((part) => part.trim());
-    const url = parts[0] === 'bundled' ? parts[1] : parts[0] === 'qdn'
-      ? qdnFileUrl(video ? 'VIDEO' : 'IMAGE', parts[1] ?? '', parts[2] ?? '', parts[3] ?? '') : '';
-    const label = parts[0] === 'qdn' ? parts[3] : parts[0] === 'placeholder' ? parts[1] : 'Current image';
-    const attributes = parts[0] === 'qdn' ? qdnAttributes(video ? 'VIDEO' : 'IMAGE', parts[1] ?? '', parts[2] ?? '') : '';
-    return `<div class="owner-media-item">${url ? video
-      ? `<video controls preload="metadata" src="${escapeHtml(url)}" ${attributes}></video>`
-      : `<img src="${escapeHtml(url)}" alt="Current image" ${attributes}>` : ''}
+  return text
+    .split('\n')
+    .filter((line) => line.trim())
+    .map((line) => {
+      const parts = line.split('|').map((part) => part.trim());
+      const url =
+        parts[0] === 'bundled'
+          ? parts[1]
+          : parts[0] === 'qdn'
+            ? qdnFileUrl(video ? 'VIDEO' : 'IMAGE', parts[1] ?? '', parts[2] ?? '', parts[3] ?? '')
+            : '';
+      const label =
+        parts[0] === 'qdn' ? parts[3] : parts[0] === 'placeholder' ? parts[1] : 'Current image';
+      const attributes =
+        parts[0] === 'qdn'
+          ? qdnAttributes(video ? 'VIDEO' : 'IMAGE', parts[1] ?? '', parts[2] ?? '')
+          : '';
+      return `<div class="owner-media-item">${
+        url
+          ? video
+            ? `<video controls preload="metadata" src="${escapeHtml(url)}" ${attributes}></video>`
+            : `<img src="${escapeHtml(url)}" alt="Current image" ${attributes}>`
+          : ''
+      }
       <span>${escapeHtml(label ?? 'Media')}</span>
       <button type="button" class="owner-row-remove" data-media-remove-item="${field}">Remove</button></div>`;
-  }).join('');
+    })
+    .join('');
 }
 
 async function publishSelectedMedia(
@@ -786,7 +875,8 @@ async function publishSelectedMedia(
   deps: OwnerDeps,
 ): Promise<FormValues> {
   if (selected.size === 0) return values;
-  if (deps.writer.publishFile === undefined) throw new Error('Qortal file publishing is unavailable.');
+  if (deps.writer.publishFile === undefined)
+    throw new Error('Qortal file publishing is unavailable.');
   const next: Record<string, string | boolean> = { ...values };
   for (const [field, pending] of selected) {
     const files = await pending;

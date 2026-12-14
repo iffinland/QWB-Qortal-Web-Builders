@@ -112,16 +112,16 @@ export function createQdnSource(options: QdnSourceOptions): ContentSource {
         (entity): entity is SiteEntity => entity.kind === 'site' && entity.id === SITE_IDENTIFIER,
       );
       if (site === undefined) {
-        return fallbackWith([
-          ...diagnostics,
-          'the site entity is not published yet; showing built-in content.',
-        ], entities);
+        return fallbackWith(
+          [...diagnostics, 'the site entity is not published yet; showing built-in content.'],
+          entities,
+        );
       }
 
       const seed = await options.fallback.load();
       const combined = <E extends AnyEntity>(base: readonly E[], kind: E['kind']): E[] => [
         ...base.filter((entity) => !identifiers.includes(entity.id)),
-        ...entities.filter((entity) => entity.kind === kind) as E[],
+        ...(entities.filter((entity) => entity.kind === kind) as E[]),
       ];
       const candidate = {
         site,
@@ -133,11 +133,14 @@ export function createQdnSource(options: QdnSourceOptions): ContentSource {
       };
       const bundleValidation = validateBundle(candidate);
       if (!bundleValidation.ok) {
-        return fallbackWith([
-          ...diagnostics,
-          ...bundleValidation.errors.map((error) => `bundle: ${error}`),
-          'the published content is inconsistent; showing built-in content.',
-        ], entities);
+        return fallbackWith(
+          [
+            ...diagnostics,
+            ...bundleValidation.errors.map((error) => `bundle: ${error}`),
+            'the published content is inconsistent; showing built-in content.',
+          ],
+          entities,
+        );
       }
 
       const bundle: ContentBundle = bundleValidation.value;

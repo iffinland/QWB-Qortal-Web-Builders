@@ -32,5 +32,7 @@ export function renderWorkCard(work: WorkEntity, options: WorkCardOptions = {}):
 }
 
 export function renderWorksGrid(works: readonly WorkEntity[], buttonLabel?: string): string {
-  return works.map((work) => renderWorkCard(work, { ...(buttonLabel ? { buttonLabel } : {}) })).join('\n');
+  return works
+    .map((work) => renderWorkCard(work, { ...(buttonLabel ? { buttonLabel } : {}) }))
+    .join('\n');
 }

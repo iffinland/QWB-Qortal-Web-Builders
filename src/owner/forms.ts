@@ -68,8 +68,20 @@ export const FORM_FIELDS: Readonly<Record<EntityKind, readonly FieldSpec[]>> = {
     { name: 'since', label: 'Brand date / since text', type: 'text' },
     { name: 'logo', label: 'Main logo', type: 'text', help: IMAGES_HELP, media: 'image' },
     { name: 'mark', label: 'Footer icon', type: 'text', help: IMAGES_HELP, media: 'image' },
-    { name: 'nav', label: 'Navigation', type: 'textarea', rows: 6, help: 'One per line: label | href' },
-    { name: 'sections', label: 'Home sections', type: 'textarea', rows: 6, help: 'Do not change ids. One per line: id | heading | shown (true/false)' },
+    {
+      name: 'nav',
+      label: 'Navigation',
+      type: 'textarea',
+      rows: 6,
+      help: 'One per line: label | href',
+    },
+    {
+      name: 'sections',
+      label: 'Home sections',
+      type: 'textarea',
+      rows: 6,
+      help: 'Do not change ids. One per line: id | heading | shown (true/false)',
+    },
     { name: 'heroHeading', label: 'Hero heading', type: 'text' },
     { name: 'heroSubtitle', label: 'Hero subtitle', type: 'textarea', rows: 3 },
     {
@@ -89,7 +101,13 @@ export const FORM_FIELDS: Readonly<Record<EntityKind, readonly FieldSpec[]>> = {
       help: 'One row per line: Column | Label | Value | href  (href: qortal://… or #…)',
     },
     { name: 'creditNote', label: 'Footer note', type: 'text' },
-    { name: 'footerCredit', label: 'Footer credit', type: 'textarea', rows: 3, help: 'One segment per line: text | optional href' },
+    {
+      name: 'footerCredit',
+      label: 'Footer credit',
+      type: 'textarea',
+      rows: 3,
+      help: 'One segment per line: text | optional href',
+    },
     { name: 'metaTitle', label: 'Browser title', type: 'text' },
     { name: 'metaDescription', label: 'Search description', type: 'textarea', rows: 2 },
     { name: 'articlesLabel', label: 'Articles label', type: 'text' },
@@ -97,7 +115,12 @@ export const FORM_FIELDS: Readonly<Record<EntityKind, readonly FieldSpec[]>> = {
     { name: 'portfolioLabel', label: 'Portfolio breadcrumb label', type: 'text' },
     { name: 'portfolioIntro', label: 'Homepage portfolio intro', type: 'textarea', rows: 2 },
     { name: 'portfolioEmpty', label: 'Empty portfolio message', type: 'text' },
-    { name: 'viewAllProjects', label: 'View-all projects button', type: 'text', help: 'Use {count} where the number should appear.' },
+    {
+      name: 'viewAllProjects',
+      label: 'View-all projects button',
+      type: 'text',
+      help: 'Use {count} where the number should appear.',
+    },
     { name: 'viewProject', label: 'Project-card button', type: 'text' },
     { name: 'worksHeading', label: 'Portfolio page heading', type: 'text' },
     { name: 'worksDescription', label: 'Portfolio search description', type: 'textarea', rows: 2 },
@@ -113,7 +136,12 @@ export const FORM_FIELDS: Readonly<Record<EntityKind, readonly FieldSpec[]>> = {
     { name: 'backToProjects', label: 'Back-to-projects button', type: 'text' },
     { name: 'notFoundTitle', label: 'Not-found browser title', type: 'text' },
     { name: 'notFoundHeading', label: 'Not-found heading', type: 'text' },
-    { name: 'notFoundMessage', label: 'Not-found message', type: 'text', help: 'Use {path} where the missing address should appear.' },
+    {
+      name: 'notFoundMessage',
+      label: 'Not-found message',
+      type: 'text',
+      help: 'Use {path} where the missing address should appear.',
+    },
     { name: 'backHome', label: 'Not-found back button', type: 'text' },
   ],
   service: [
@@ -126,7 +154,13 @@ export const FORM_FIELDS: Readonly<Record<EntityKind, readonly FieldSpec[]>> = {
   step: [
     TITLE,
     { name: 'description', label: 'Description', type: 'textarea', rows: 3 },
-    { name: 'illustration', label: 'Illustration', type: 'text', help: IMAGES_HELP, media: 'image' },
+    {
+      name: 'illustration',
+      label: 'Illustration',
+      type: 'text',
+      help: IMAGES_HELP,
+      media: 'image',
+    },
   ],
   work: [
     TITLE,
@@ -141,7 +175,14 @@ export const FORM_FIELDS: Readonly<Record<EntityKind, readonly FieldSpec[]>> = {
       help: 'One paragraph per line',
     },
     { name: 'categories', label: 'Categories', type: 'text', help: 'Comma separated' },
-    { name: 'images', label: 'Images', type: 'textarea', rows: 4, help: IMAGES_HELP, media: 'images' },
+    {
+      name: 'images',
+      label: 'Images',
+      type: 'textarea',
+      rows: 4,
+      help: IMAGES_HELP,
+      media: 'images',
+    },
     {
       name: 'video',
       label: 'Video (optional)',
@@ -341,7 +382,9 @@ export function toValues(entity: AnyEntity): Record<string, string | boolean> {
         logo: imageText(p.logo),
         mark: imageText(p.mark),
         nav: p.nav.map((item) => `${item.label} | ${item.href}`).join('\n'),
-        sections: p.sections.map((section) => `${section.id} | ${section.label} | ${section.visible}`).join('\n'),
+        sections: p.sections
+          .map((section) => `${section.id} | ${section.label} | ${section.visible}`)
+          .join('\n'),
         heroHeading: p.hero.heading,
         heroSubtitle: p.hero.subtitle,
         heroPrimary: linkLine(p.hero.primaryCta),
@@ -350,7 +393,9 @@ export function toValues(entity: AnyEntity): Record<string, string | boolean> {
         contactIntro: p.contact.intro,
         contactRows: rows.join('\n'),
         creditNote: p.footer.creditNote,
-        footerCredit: p.footer.credit.map((segment) => `${segment.text}${segment.href ? `| ${segment.href}` : ''}`).join('\n'),
+        footerCredit: p.footer.credit
+          .map((segment) => `${segment.text}${segment.href ? `| ${segment.href}` : ''}`)
+          .join('\n'),
         metaTitle: p.meta.title,
         metaDescription: p.meta.description,
         ...ui,
@@ -486,7 +531,11 @@ function parseColumns(text: string, errors: string[]): ContactColumn[] {
 function parseSections(text: string, errors: string[]): SiteEntity['payload']['sections'] {
   const sections = linesOf(text).map((line) => {
     const [id = '', label = '', shown = ''] = parts(line);
-    if (!['hero', 'services', 'portfolio', 'how-it-works', 'pricing', 'contact'].includes(id) || label === '' || !['true', 'false'].includes(shown.toLowerCase())) {
+    if (
+      !['hero', 'services', 'portfolio', 'how-it-works', 'pricing', 'contact'].includes(id) ||
+      label === '' ||
+      !['true', 'false'].includes(shown.toLowerCase())
+    ) {
       errors.push(`Home sections: invalid row "${line}".`);
     }
     return { id, label, visible: shown.toLowerCase() === 'true' };
@@ -495,14 +544,18 @@ function parseSections(text: string, errors: string[]): SiteEntity['payload']['s
 }
 
 function parseInline(text: string, errors: string[]): Inline {
-  return text.split(/\r?\n/).filter((line) => line !== '').map((line) => {
-    const separator = line.indexOf('|');
-    const body = separator < 0 ? line : line.slice(0, separator);
-    const href = separator < 0 ? '' : line.slice(separator + 1).trim();
-    if (body.trim() === '') errors.push('Footer credit: text is required.');
-    if (href !== '' && !isAllowedHref(href)) errors.push('Footer credit: href must start with # or qortal://.');
-    return href === '' ? { text: body } : { text: body, href };
-  });
+  return text
+    .split(/\r?\n/)
+    .filter((line) => line !== '')
+    .map((line) => {
+      const separator = line.indexOf('|');
+      const body = separator < 0 ? line : line.slice(0, separator);
+      const href = separator < 0 ? '' : line.slice(separator + 1).trim();
+      if (body.trim() === '') errors.push('Footer credit: text is required.');
+      if (href !== '' && !isAllowedHref(href))
+        errors.push('Footer credit: href must start with # or qortal://.');
+      return href === '' ? { text: body } : { text: body, href };
+    });
 }
 
 function parsePriceLines(text: string, errors: string[]): PriceLine[] {
@@ -575,7 +628,10 @@ export function fromValues(
           intro: str(values, 'contactIntro'),
           columns: parseColumns(str(values, 'contactRows'), errors),
         },
-        footer: { credit: parseInline(str(values, 'footerCredit'), errors), creditNote: str(values, 'creditNote') },
+        footer: {
+          credit: parseInline(str(values, 'footerCredit'), errors),
+          creditNote: str(values, 'creditNote'),
+        },
         meta: {
           title: str(values, 'metaTitle'),
           description: str(values, 'metaDescription'),
@@ -583,17 +639,28 @@ export function fromValues(
         ui: {
           ...currentUi,
           articlesLabel: str(values, 'articlesLabel'),
-          homeLabel: str(values, 'homeLabel'), portfolioLabel: str(values, 'portfolioLabel'),
-          portfolioIntro: str(values, 'portfolioIntro'), portfolioEmpty: str(values, 'portfolioEmpty'),
-          viewAllProjects: str(values, 'viewAllProjects'), viewProject: str(values, 'viewProject'),
-          worksHeading: str(values, 'worksHeading'), worksDescription: str(values, 'worksDescription'),
-          worksNote: str(values, 'worksNote'), worksCta: worksCta ?? currentUi.worksCta,
-          postsHeading: str(values, 'postsHeading'), postsDescription: str(values, 'postsDescription'),
-          postsNote: str(values, 'postsNote'), readMore: str(values, 'readMore'),
-          galleryHeading: str(values, 'galleryHeading'), aboutProjectHeading: str(values, 'aboutProjectHeading'),
-          openProjectHeading: str(values, 'openProjectHeading'), backToProjects: str(values, 'backToProjects'),
-          notFoundTitle: str(values, 'notFoundTitle'), notFoundHeading: str(values, 'notFoundHeading'),
-          notFoundMessage: str(values, 'notFoundMessage'), backHome: str(values, 'backHome'),
+          homeLabel: str(values, 'homeLabel'),
+          portfolioLabel: str(values, 'portfolioLabel'),
+          portfolioIntro: str(values, 'portfolioIntro'),
+          portfolioEmpty: str(values, 'portfolioEmpty'),
+          viewAllProjects: str(values, 'viewAllProjects'),
+          viewProject: str(values, 'viewProject'),
+          worksHeading: str(values, 'worksHeading'),
+          worksDescription: str(values, 'worksDescription'),
+          worksNote: str(values, 'worksNote'),
+          worksCta: worksCta ?? currentUi.worksCta,
+          postsHeading: str(values, 'postsHeading'),
+          postsDescription: str(values, 'postsDescription'),
+          postsNote: str(values, 'postsNote'),
+          readMore: str(values, 'readMore'),
+          galleryHeading: str(values, 'galleryHeading'),
+          aboutProjectHeading: str(values, 'aboutProjectHeading'),
+          openProjectHeading: str(values, 'openProjectHeading'),
+          backToProjects: str(values, 'backToProjects'),
+          notFoundTitle: str(values, 'notFoundTitle'),
+          notFoundHeading: str(values, 'notFoundHeading'),
+          notFoundMessage: str(values, 'notFoundMessage'),
+          backHome: str(values, 'backHome'),
         },
       };
       break;

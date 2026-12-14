@@ -35,7 +35,12 @@ export function createHomeView(content: ContentBundle): View {
   }
   if (isVisible(site, 'portfolio')) {
     parts.push(
-      renderPortfolio(featuredWorks(content), content.works.length, labelOf(site, 'portfolio'), site),
+      renderPortfolio(
+        featuredWorks(content),
+        content.works.length,
+        labelOf(site, 'portfolio'),
+        site,
+      ),
     );
   }
   if (isVisible(site, 'how-it-works')) {

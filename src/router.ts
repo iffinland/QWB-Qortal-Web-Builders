@@ -14,6 +14,7 @@
  *   #/work/<slug>        one project
  *   #/posts              article index
  *   #/post/<slug>        one article
+ *   #/quote              request a free quote
  *   anything else        not found
  *
  * `#main-content` is reserved as a focus target (skip link), not a route.
@@ -28,6 +29,7 @@ export type Route =
   | { readonly kind: 'work'; readonly slug: string }
   | { readonly kind: 'posts' }
   | { readonly kind: 'post'; readonly slug: string }
+  | { readonly kind: 'quote' }
   | { readonly kind: 'not-found'; readonly hash: string };
 
 /** Legacy published anchors and the one-page section each now lands on. */
@@ -57,6 +59,7 @@ export function parseRoute(hash: string): Route {
 
   if (path === '/works') return { kind: 'works' };
   if (path === '/posts') return { kind: 'posts' };
+  if (path === '/quote') return { kind: 'quote' };
 
   const work = WORK_PATH.exec(path);
   if (work?.[1] !== undefined && isValidSlug(work[1])) return { kind: 'work', slug: work[1] };
@@ -81,6 +84,8 @@ export function routeKey(route: Route): string {
       return `work:${route.slug}`;
     case 'posts':
       return 'posts';
+    case 'quote':
+      return 'quote';
     case 'post':
       return `post:${route.slug}`;
     case 'not-found':

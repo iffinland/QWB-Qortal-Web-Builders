@@ -65,9 +65,9 @@ describe('public HTTP reader', () => {
 
   it('looks up the owner address of a registered name, or null when unregistered', async () => {
     const owned = vi.fn(() => Promise.resolve(jsonResponse({ owner: 'QOWNER' })));
-    await expect(fetchNameOwner('owner', owned as unknown as typeof fetch)).resolves.toBe('QOWNER');
+    await expect(fetchNameOwner('owner', owned)).resolves.toBe('QOWNER');
     const missing = vi.fn(() => Promise.resolve(new Response('', { status: 404 })));
-    await expect(fetchNameOwner('nobody', missing as unknown as typeof fetch)).resolves.toBeNull();
+    await expect(fetchNameOwner('nobody', missing)).resolves.toBeNull();
   });
 });
 

@@ -6,7 +6,6 @@ import {
   SCHEMA_VERSION,
   SECTION_IDS,
   identifierPrefixFor,
-  isAllowedHref,
   isEntityKind,
   isValidIdentifier,
   isValidSlug,
@@ -38,13 +37,6 @@ describe('identifier and kind policy', () => {
     expect(isValidSlug('Bad Slug')).toBe(false);
     expect(isValidSlug('double--hyphen')).toBe(false);
     expect(isValidSlug('')).toBe(false);
-  });
-
-  it('allows only in-app hashes and Qortal deep links', () => {
-    expect(isAllowedHref('#services')).toBe(true);
-    expect(isAllowedHref('qortal://WEBSITE/Qortal%20Web%20Builders')).toBe(true);
-    expect(isAllowedHref('https://example.org')).toBe(false);
-    expect(isAllowedHref('javascript:alert(1)')).toBe(false);
   });
 });
 
@@ -92,11 +84,13 @@ describe('validateEntity', () => {
     expect(validateEntity(badSlug).ok).toBe(false);
   });
 
-  it('refuses plain https links, which are dead inside a Qortal host', () => {
-    const payload = { ...work().payload, links: [{ label: 'Site', href: 'https://example.org' }] };
-    const result = validateEntity({ ...work(), payload });
-    expect(result.ok).toBe(false);
-    expect(result.ok === false && result.errors.join(' ')).toContain('qortal://');
+  it('accepts web addresses and refuses executable ones', () => {
+    const withLink = (href: string) => ({
+      ...work(),
+      payload: { ...work().payload, links: [{ label: 'Site', href }] },
+    });
+    expect(validateEntity(withLink('https://example.org')).ok).toBe(true);
+    expect(validateEntity(withLink('javascript:alert(1)')).ok).toBe(false);
   });
 
   it('validates an optional video reference', () => {

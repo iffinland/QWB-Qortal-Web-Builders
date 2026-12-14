@@ -1,16 +1,9 @@
 /**
- * Beta seed content.
+ * Built-in starting content.
  *
- * Typed starting content that the app shows until the owner publishes the QDN
- * entities (see `qdn-source.ts`). It keeps the owner's real portfolio list and
- * Qortal touchpoints, and it deliberately contains NO specific prices: pricing is
- * per project and is offered as a free, no-obligation quote. The outdated
- * QORT price points of the previous site were removed on purpose.
- *
- * Provenance rules (see docs/attribution.md):
- *  - the brand logo and icon are the owner-supplied QWB artwork;
- *  - the illustrations are the unDraw set already documented there;
- *  - project covers are deterministic placeholders, not screenshots.
+ * The app shows it until the owner publishes a changed version of an entry on QDN
+ * (see `qdn-source.ts`). It names no prices: every project is quoted separately.
+ * The sources of the pictures are listed in docs/attribution.md.
  */
 
 import type {
@@ -27,12 +20,6 @@ import { DEFAULT_SITE_UI } from './site-ui';
 import { OWNER_QMAIL } from './contact-link';
 import type { EntityKind } from './schema';
 
-import graduationIllustration from '../assets/illustrations/undraw_Graduation_re_gthn.png';
-import redesignIllustration from '../assets/illustrations/undraw_Redesign_feedback_re_jvm0.png';
-import remoteDesignIllustration from '../assets/illustrations/undraw_Remote_design_team_re_urdx.png';
-import logoFull from '../assets/brand/qwb-logo-full.jpg';
-import iconMark from '../assets/brand/qwb-icon-512.png';
-
 /** Deterministic timestamps: the seed snapshot is not "created over time". */
 const SEED_AT = 1789430400000; // 2026-09-15T00:00:00Z
 const SEED_TS36 = SEED_AT.toString(36);
@@ -42,11 +29,12 @@ function seedId(kind: EntityKind, slug: string, random: string): string {
   return `${identifierPrefixFor(kind)}${slug}-${SEED_TS36}-${random}`;
 }
 
-/* Qortal touchpoints kept from the published site. */
 const QDN_SELF = 'qortal://WEBSITE/Qortal%20Web%20Builders';
 const QDN_TEMPLATE_GALLERY = 'qortal://WEBSITE/HTML-web';
 const QDN_GROUP = 'qortal://use-group/action-join/groupid-745';
 const QDN_QMAIL = OWNER_QMAIL;
+const QUOTE_PAGE = '#/quote';
+const WORDPRESS_PAGE = '#/post/wordpress-to-qortal';
 
 function base<K extends EntityKind>(kind: K, id: string, order: number, title: string) {
   return {
@@ -78,12 +66,12 @@ const site: SiteEntity = {
     },
     logo: {
       source: 'bundled',
-      src: logoFull,
+      src: 'asset:logo',
       alt: 'Qortal Web Builders logo: the QWB emblem above the Qortal Web Builders wordmark',
     },
     mark: {
       source: 'bundled',
-      src: iconMark,
+      src: 'asset:mark',
       alt: 'Qortal Web Builders icon: the QWB hexagon',
     },
     nav: [
@@ -91,13 +79,14 @@ const site: SiteEntity = {
       { label: 'Portfolio', href: '#portfolio' },
       { label: 'How it works', href: '#how-it-works' },
       { label: 'Pricing', href: '#pricing' },
+      { label: 'Articles', href: '#/posts' },
       { label: 'Contact', href: '#contact' },
     ],
     hero: {
       heading: 'Custom websites and Qortal apps, built around your project',
       subtitle:
         'We design and build individually tailored websites and Qortal applications: visual identity, layout, functions and behaviour shaped around what your project actually needs.',
-      primaryCta: { label: 'Request a free quote', href: QDN_QMAIL },
+      primaryCta: { label: 'Request a free quote', href: QUOTE_PAGE },
       secondaryCta: { label: 'See our portfolio', href: '#portfolio' },
     },
     sections: [
@@ -116,16 +105,13 @@ const site: SiteEntity = {
         {
           title: 'Write to us',
           rows: [
+            { label: 'Free quote', value: 'Describe your project', href: QUOTE_PAGE },
             { label: 'Q-Mail', value: 'Open Q-Mail', href: QDN_QMAIL },
-            { label: 'Group', value: 'Qortal Web Builders', href: QDN_GROUP },
           ],
         },
         {
           title: 'Community',
-          rows: [
-            { label: 'Group name', value: 'Qortal Web Builders', href: QDN_GROUP },
-            { label: 'Group ID', value: '745', href: QDN_GROUP },
-          ],
+          rows: [{ label: 'Group', value: 'Qortal Web Builders (ID 745)', href: QDN_GROUP }],
         },
       ],
     },
@@ -149,7 +135,7 @@ const site: SiteEntity = {
 };
 
 /* -------------------------------------------------------------------------- */
-/* services: exactly two offerings                                            */
+/* services                                                                    */
 /* -------------------------------------------------------------------------- */
 
 const services: readonly ServiceEntity[] = [
@@ -165,7 +151,7 @@ const services: readonly ServiceEntity[] = [
         'Hosted on QDN, so no hosting account is needed',
       ],
       icon: '🌐',
-      cta: { label: 'Request a quote', href: '#pricing' },
+      cta: { label: 'Request a free quote', href: QUOTE_PAGE },
     },
   },
   {
@@ -180,7 +166,22 @@ const services: readonly ServiceEntity[] = [
         'Built and tested for the Qortal host environment',
       ],
       icon: '🧩',
-      cta: { label: 'Request a quote', href: '#pricing' },
+      cta: { label: 'Request a free quote', href: QUOTE_PAGE },
+    },
+  },
+  {
+    ...base('service', seedId('service', 'wordpress-to-qortal', 'b3'), 30, 'WordPress to Qortal'),
+    payload: {
+      summary:
+        'Move an existing WordPress site to the Qortal Data Network and keep writing in an editor that feels familiar.',
+      bullets: [
+        'Posts, pages, categories, tags and images are carried over',
+        'Every published file is read back and compared with the original',
+        'You publish under your own Qortal name, with your own keys',
+        'An admin area for new posts and pages, inside Qortal',
+      ],
+      icon: '📦',
+      cta: { label: 'See how it works', href: WORDPRESS_PAGE },
     },
   },
 ];
@@ -197,7 +198,7 @@ const steps: readonly StepEntity[] = [
         'Share your goal, your audience, the visual direction and the functions you need. We plan the work before any code is written.',
       illustration: {
         source: 'bundled',
-        src: remoteDesignIllustration,
+        src: 'asset:planning',
         alt: 'Illustration of a designer and a developer planning a website layout together',
       },
     },
@@ -209,7 +210,7 @@ const steps: readonly StepEntity[] = [
         'We build a first version you can review inside a Qortal host, then refine it with you until the result is right.',
       illustration: {
         source: 'bundled',
-        src: redesignIllustration,
+        src: 'asset:design',
         alt: 'Illustration of a designer reviewing and reshaping a website layout',
       },
     },
@@ -221,7 +222,7 @@ const steps: readonly StepEntity[] = [
         'We run final checks and hand over the finished work, ready to be published under your own Qortal account.',
       illustration: {
         source: 'bundled',
-        src: graduationIllustration,
+        src: 'asset:handover',
         alt: 'Illustration of a finished project being handed over',
       },
     },
@@ -239,6 +240,9 @@ type WorkSeed = {
   readonly href: string;
   readonly featured: boolean;
   readonly summary: string;
+  readonly description?: readonly string[];
+  readonly link?: string;
+  readonly order?: number;
 };
 
 const workSeeds: readonly WorkSeed[] = [
@@ -306,28 +310,42 @@ const workSeeds: readonly WorkSeed[] = [
     featured: false,
     summary: 'The Qortal Web Builders website itself, published on QDN.',
   },
+  {
+    slug: 'discussion-boards',
+    title: 'Discussion Boards',
+    categories: ['Qortal app', 'Community'],
+    href: 'qortal://APP/Discussion_Boards',
+    featured: true,
+    summary: 'A forum that lives on Qortal: topics, replies, images and moderators.',
+    description: [
+      'Chat messages disappear under newer ones. A community also needs a place where an answer can still be found a year later.',
+      'Discussion Boards gives it one: topics with sub-topics, replies with images, and moderators whose rights depend on their role.',
+      'Everything is published on the Qortal Data Network, so the forum has no server that somebody must keep running.',
+    ],
+    link: 'Open Discussion Boards',
+    order: 95,
+  },
 ];
 
-const WORK_SLUG_RANDOM = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8'] as const;
+const WORK_SLUG_RANDOM = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9'] as const;
 
 const works: readonly WorkEntity[] = workSeeds.map((seed, index) => ({
   ...base(
     'work',
     seedId('work', seed.slug, WORK_SLUG_RANDOM[index] ?? 'dx'),
-    (index + 1) * 10,
+    seed.order ?? (index + 1) * 10,
     seed.title,
   ),
   payload: {
     slug: seed.slug,
     summary: seed.summary,
-    description: [
+    description: seed.description ?? [
       `${seed.title} is published on the Qortal Data Network as a live website. Open the live site to browse it in the Qortal host.`,
       'Every project starts from its own goal, audience and visual direction, so no two sites are the same.',
     ],
     categories: seed.categories,
-    // Phase-1 placeholders: real screenshots are published by the owner as QDN media.
     images: [{ source: 'placeholder', label: seed.title, alt: `Preview of ${seed.title}` }],
-    links: [{ label: 'Open the live website', href: seed.href }],
+    links: [{ label: seed.link ?? 'Open the live website', href: seed.href }],
     featured: seed.featured,
   },
 }));
@@ -338,24 +356,45 @@ const works: readonly WorkEntity[] = workSeeds.map((seed, index) => ({
 
 const prices: readonly PriceEntity[] = [
   {
-    ...base('price', seedId('price', 'per-project-quote', 'e1'), 10, 'Pricing & quotes'),
+    ...base('price', seedId('price', 'website', 'g1'), 10, 'Website'),
     payload: {
-      intro:
-        'Every project is priced individually, because the scope of a website or a Qortal app varies widely. Tell us what you need and we will quote it.',
+      intro: 'A site that presents you, your project or your community.',
       lines: [
-        {
-          icon: '📐',
-          text: 'The price follows the scope: number of pages, design depth and features.',
-        },
-        {
-          icon: '🔗',
-          text: 'Web2-to-Qortal recreations are priced by content and integration work.',
-        },
-        { icon: '🧩', text: 'Custom Qortal apps are priced by the functions they must perform.' },
-        { icon: '🎁', text: 'The quote is free and carries no obligation.' },
+        { icon: '', text: 'Design made for you: layout, colours and fonts' },
+        { icon: '', text: 'Works on phones, tablets and desktops' },
+        { icon: '', text: 'A first version in Qortal that you can try and comment on' },
+        { icon: '', text: 'Finished files, ready to publish under your own name' },
       ],
-      cta: { label: 'Request a free quote', href: QDN_QMAIL },
-      note: 'Send us a Q-Mail or ask in the Qortal Web Builders group. We reply with a quote for your project.',
+      cta: { label: 'Request a free quote', href: QUOTE_PAGE },
+      note: 'The price depends on the number of pages and on how much content is ready.',
+    },
+  },
+  {
+    ...base('price', seedId('price', 'qortal-app', 'g2'), 20, 'Qortal app'),
+    payload: {
+      intro: 'An app that does something: publishes, plays, lists, sells or discusses.',
+      lines: [
+        { icon: '', text: 'We agree the functions before any code is written' },
+        { icon: '', text: 'Reads and publishes data on the Qortal Data Network' },
+        { icon: '', text: 'You manage the content yourself, inside the app' },
+        { icon: '', text: 'Tested in a real Qortal host' },
+      ],
+      cta: { label: 'Request a free quote', href: QUOTE_PAGE },
+      note: 'The price depends on the functions that the app must have.',
+    },
+  },
+  {
+    ...base('price', seedId('price', 'wordpress-to-qortal', 'g3'), 30, 'WordPress to Qortal'),
+    payload: {
+      intro: 'Your WordPress site, moved to Qortal with its content.',
+      lines: [
+        { icon: '', text: 'Posts, pages, categories, tags and images' },
+        { icon: '', text: 'A design that suits the content' },
+        { icon: '', text: 'An admin area where you keep publishing' },
+        { icon: '', text: 'Help with the first publication' },
+      ],
+      cta: { label: 'Request a free quote', href: QUOTE_PAGE },
+      note: 'The price depends on the size of the site and on the design you want.',
     },
   },
 ];
@@ -365,6 +404,72 @@ const prices: readonly PriceEntity[] = [
 /* -------------------------------------------------------------------------- */
 
 const articles: readonly ArticleEntity[] = [
+  {
+    ...base(
+      'article',
+      seedId('article', 'wordpress-to-qortal', 'f5'),
+      5,
+      'How a WordPress site moves to Qortal',
+    ),
+    payload: {
+      slug: 'wordpress-to-qortal',
+      summary: 'What is carried over, what is not, and how you keep publishing after the move.',
+      heroImage: {
+        source: 'bundled',
+        src: 'asset:design',
+        alt: 'Illustration of a designer reviewing and reshaping a website layout',
+      },
+      blocks: [
+        {
+          type: 'paragraph',
+          text: 'A WordPress site depends on a server, a database and somebody who pays for both. On Qortal the content is published on the network itself, under your own name.',
+        },
+        { type: 'heading', text: 'What is carried over' },
+        {
+          type: 'bullets',
+          items: [
+            [{ text: 'Posts and pages with their text, dates and formatting.' }],
+            [{ text: 'Categories and tags.' }],
+            [{ text: 'Images, each one published once even when several posts use it.' }],
+          ],
+        },
+        { type: 'heading', text: 'What is not' },
+        {
+          type: 'paragraph',
+          text: 'Plugins, web shops, contact forms and user accounts need a server, so they do not move. If your site depends on one of them, we look together for a way to do it in Qortal.',
+        },
+        { type: 'heading', text: 'How it goes' },
+        {
+          type: 'bullets',
+          items: [
+            [{ text: 'We look at your site and tell you what can move and what it costs.' }],
+            [
+              {
+                text: 'We prepare the content with Qortal Migration Studio, our free and open-source migration tool.',
+              },
+            ],
+            [{ text: 'You check the result, and we finish the design.' }],
+            [
+              {
+                text: 'You publish under your own Qortal name. Each published file is read back and compared with the original.',
+              },
+            ],
+          ],
+        },
+        { type: 'heading', text: 'After the move' },
+        {
+          type: 'paragraph',
+          text: 'You write new posts in an admin area inside Qortal. Your old site can stay online for as long as you like.',
+        },
+        {
+          type: 'note',
+          text: 'Tell us the address of your site and we will look at it.',
+          action: { label: 'Request a free quote', href: QUOTE_PAGE },
+        },
+      ],
+      tags: ['wordpress', 'migration'],
+    },
+  },
   {
     ...base(
       'article',
@@ -378,7 +483,7 @@ const articles: readonly ArticleEntity[] = [
         'From your first message to the finished files: what happens after you get in touch, and what we need from you along the way.',
       heroImage: {
         source: 'bundled',
-        src: remoteDesignIllustration,
+        src: 'asset:planning',
         alt: 'Illustration of a designer and a developer planning a website layout together',
       },
       blocks: [
@@ -441,7 +546,7 @@ const articles: readonly ArticleEntity[] = [
         'A website is the one place where your project is presented completely, on your own terms, and in minutes rather than in fragments.',
       heroImage: {
         source: 'bundled',
-        src: remoteDesignIllustration,
+        src: 'asset:planning',
         alt: 'Illustration of a designer and a developer planning a website layout together',
       },
       blocks: [
@@ -470,7 +575,7 @@ const articles: readonly ArticleEntity[] = [
         {
           type: 'note',
           text: 'Want your project to be clearly represented? Tell us what it needs and we will quote it.',
-          action: { label: 'Request a free quote via Q-Mail', href: QDN_QMAIL },
+          action: { label: 'Request a free quote', href: QUOTE_PAGE },
         },
       ],
       tags: ['positioning', 'qdn hosting'],
@@ -484,7 +589,7 @@ const articles: readonly ArticleEntity[] = [
         'What you gain when you commission a custom website: planning, design decisions made once, and tooling that keeps the work short.',
       heroImage: {
         source: 'bundled',
-        src: redesignIllustration,
+        src: 'asset:design',
         alt: 'Illustration of a designer reviewing and reshaping a website layout',
       },
       blocks: [
@@ -531,7 +636,7 @@ const articles: readonly ArticleEntity[] = [
         'A checklist you can prepare in advance, so the first conversation already starts from something concrete.',
       heroImage: {
         source: 'bundled',
-        src: remoteDesignIllustration,
+        src: 'asset:planning',
         alt: 'Illustration of a designer and a developer planning a website layout together',
       },
       blocks: [

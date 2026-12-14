@@ -251,6 +251,41 @@ Playwright (`@playwright/test`, Apache-2.0) is a development-only browser-test
 dependency and is not shipped in the QDN archive. FFmpeg is an external local
 test prerequisite for generating the MP4 fixture and is not bundled.
 
+## Tiptap 2.27.3 and ProseMirror — MIT
+
+The owner's text editor, in the separate `tools-*.js` file that only the owner loads:
+the `@tiptap/*` packages listed in `package.json`, the `prosemirror-*` packages,
+`linkifyjs`, `orderedmap`, `rope-sequence` and `w3c-keyname`. The exact versions are in
+`package-lock.json`. Upstream: <https://tiptap.dev>, <https://prosemirror.net>,
+<https://linkify.js.org>.
+
+```text
+MIT License
+
+Copyright (c) Tiptap GmbH (Tiptap)
+Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others (ProseMirror)
+Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others (orderedmap, rope-sequence, w3c-keyname)
+Copyright (c) 2024 Nick Frasser (linkifyjs)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ## Intentionally not bundled
 
 | Dependency                                    | Licence                      | Why it is absent                                                                                                                                                          |

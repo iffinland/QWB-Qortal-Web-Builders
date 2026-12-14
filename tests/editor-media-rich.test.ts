@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { snapshotFile } from '../src/owner/file-snapshot';
-import { sanitizeRichText } from '../src/owner/rich-text';
+import { sanitizeRichText } from '../src/ui/rich-text';
 
 describe('editor media and rich text', () => {
   it('copies selected file bytes immediately into an independently readable file', async () => {

@@ -1,11 +1,11 @@
 /**
  * QWB application boot.
  *
- * 1. Load content: published QDN entities (public, no auth) with a controlled
- *    fallback to the built-in beta seed.
- * 2. Resolve the owner (fail-closed): visitors never see owner tools.
- * 3. Resolve the hash route and render the shell: navbar, view, owner panel
- *    (owners only), footer. Owner saves re-render in place, without a rebuild.
+ * 1. Load the content: published QDN entries (public, no account) over the
+ *    built-in content.
+ * 2. Render the page. Nobody is asked for an account to read it.
+ * 3. Only when the owner presses "Owner login" (or did so before on this device):
+ *    ask Qortal for the account and, for the verified owner, load the editing tools.
  */
 
 import 'bootstrap/dist/css/bootstrap.min.css';
@@ -15,180 +15,39 @@ import './styles/theme.css';
 import './styles/components.css';
 
 import { CONTENT_PREFIX, SEARCH_LIMIT, resolvePublishingName } from './config';
-import { createQdnSource } from './content/qdn-source';
 import {
-  createSeedSource,
-  findArticleBySlug,
-  findWorkBySlug,
-  publicBundle,
-} from './content/repository';
+  OWNER_QMAIL,
+  normalizeContactLink,
+  resolveOwnerContactLinks,
+} from './content/contact-link';
+import { createQdnSource } from './content/qdn-source';
+import { createSeedSource, publicBundle } from './content/repository';
 import type { ContentLoadResult, ContentSource } from './content/repository';
-import type { ContentBundle } from './content/schema';
-import { SECTION_IDS } from './content/schema';
+import type { AnyEntity, ContentBundle } from './content/schema';
+import { COLLECTION_KINDS, SECTION_IDS } from './content/schema';
+import type { OwnerTools } from './owner/tools';
 import {
   createBridgeWriter,
   createHttpReader,
   detectBridge,
   fetchNameOwner,
 } from './qortal/adapter';
-import type { OwnerState } from './qortal/owner';
-import { isOwner, resolveOwner } from './qortal/owner';
+import { VISITOR_REASON_TEXT, isOwner, resolveOwner } from './qortal/owner';
 import { parseRoute, routeKey } from './router';
 import type { Route } from './router';
-import { mountOwnerConsole, renderOwnerEditorHost } from './owner/console';
-import { renderNavbar } from './views/navbar';
-import { renderFooter } from './views/footer';
-import { normalizeContactLink, resolveOwnerContactLinks } from './content/contact-link';
-import { mountQdnMedia } from './ui/qdn-media';
-import { createHomeView } from './views/home';
-import { createWorksView } from './views/works-page';
-import { createWorkView } from './views/work-page';
-import { createPostsView } from './views/posts-page';
-import { createPostView } from './views/post-page';
-import { createNotFoundView } from './views/not-found';
-import type { View } from './views/types';
+import { escapeHtml } from './ui/html';
+import { mountExternalLinks } from './ui/external-links';
 import { mountNavbar } from './ui/nav';
+import { mountQdnMedia } from './ui/qdn-media';
 import { mountScrollToTop } from './ui/scroll-to-top';
 import { RESERVED_FOCUS_HASHES, focusMainContent, mountSkipLink } from './ui/skip-link';
+import { renderFooter } from './views/footer';
+import { renderNavbar } from './views/navbar';
+import { resolveView } from './views/resolve';
+import type { View } from './views/types';
 
-function resolveView(route: Route, content: ContentBundle): View {
-  switch (route.kind) {
-    case 'home':
-      return createHomeView(content);
-    case 'works':
-      return createWorksView(content);
-    case 'work': {
-      const work = findWorkBySlug(content, route.slug);
-      return work === undefined
-        ? createNotFoundView(content, `/work/${route.slug}`)
-        : createWorkView(content, work);
-    }
-    case 'posts':
-      return createPostsView(content);
-    case 'post': {
-      const article = findArticleBySlug(content, route.slug);
-      return article === undefined
-        ? createNotFoundView(content, `/post/${route.slug}`)
-        : createPostView(content, article);
-    }
-    case 'not-found':
-      return createNotFoundView(content, route.hash);
-  }
-}
-
-/**
- * Puts an owner "Edit" button at the top of each section. The button scrolls to the
- * matching collection in the owner panel, or opens the site-text editor directly.
- */
-function ownerButton(
-  action: 'edit' | 'new' | 'toggle-hidden' | 'delete' | 'toggle-section' | 'toggle-footer',
-  collection: string,
-  id?: string,
-): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = action === 'edit' ? 'owner-inline-edit' : 'owner-inline-add';
-  button.dataset.action = action;
-  button.dataset.collection = collection;
-  if (id !== undefined) button.dataset.id = id;
-  button.textContent = {
-    edit: 'Edit',
-    new: '+ Add',
-    'toggle-hidden': 'Hide',
-    delete: 'Delete',
-    'toggle-section': 'Hide section',
-    'toggle-footer': 'Hide footer',
-  }[action];
-  return button;
-}
-
-/** Adds contextual controls beside the content, matching the reference dapp. */
-function addInlineOwnerControls(app: HTMLElement, raw: ContentBundle): void {
-  for (const target of app.querySelectorAll<HTMLElement>(
-    '[data-owner-collection][data-owner-id]',
-  )) {
-    const collection = target.dataset.ownerCollection;
-    const id = target.dataset.ownerId;
-    if (collection && id && target.querySelector(':scope > .owner-inline-edit') === null) {
-      target.classList.add('owner-editable');
-      target.append(ownerButton('edit', collection, id));
-      const actions = document.createElement('div');
-      actions.className = 'owner-card-actions';
-      actions.append(
-        ownerButton('toggle-hidden', collection, id),
-        ownerButton('delete', collection, id),
-      );
-      target.append(actions);
-    }
-  }
-
-  for (const section of raw.site.payload.sections) {
-    const target = app.querySelector<HTMLElement>(`#${section.id} > .container`);
-    if (!target) continue;
-    const button = ownerButton('toggle-section', 'site', raw.site.id);
-    button.dataset.section = section.id;
-    button.textContent = section.visible ? 'Hide section' : 'Show section';
-    target.prepend(button);
-    if (!section.visible) target.parentElement?.classList.add('owner-hidden-content');
-  }
-
-  const collections = ['services', 'steps', 'works', 'prices', 'articles'] as const;
-  const footer = app.querySelector<HTMLElement>('.site-footer');
-  if (footer) {
-    const toggle = ownerButton('toggle-footer', 'site', raw.site.id);
-    toggle.textContent = raw.site.payload.footerVisible === false ? 'Show footer' : 'Hide footer';
-    footer.querySelector('.container')?.prepend(toggle);
-    if (raw.site.payload.footerVisible === false) footer.classList.add('owner-hidden-content');
-  }
-  const recovery = document.createElement('details');
-  recovery.className = 'owner-recovery container';
-  const summary = document.createElement('summary');
-  summary.textContent = 'Hidden content';
-  recovery.append(summary);
-  for (const collection of collections) {
-    for (const entity of raw[collection].filter((item) => item.hidden && item.state === 'active')) {
-      const row = document.createElement('div');
-      row.className = 'owner-card-actions';
-      const label = document.createElement('span');
-      label.textContent = entity.title;
-      const show = ownerButton('toggle-hidden', collection, entity.id);
-      show.textContent = 'Show';
-      row.append(
-        label,
-        show,
-        ownerButton('edit', collection, entity.id),
-        ownerButton('delete', collection, entity.id),
-      );
-      recovery.append(row);
-    }
-  }
-  if (recovery.children.length > 1) app.querySelector('main')?.append(recovery);
-
-  for (const selector of ['#hero', '#contact', '.site-footer']) {
-    const target = app.querySelector<HTMLElement>(selector);
-    if (target !== null && target.querySelector(':scope > .owner-inline-edit') === null) {
-      target.classList.add('owner-editable');
-      target.append(ownerButton('edit', 'site', raw.site.id));
-    }
-  }
-
-  const addTargets: Readonly<Record<string, string>> = {
-    services: '#services .section-title',
-    works: '#portfolio .section-title, .works-section .container',
-    steps: '#how-it-works .section-title',
-    prices: '#pricing .section-title',
-    articles: '.posts-section .container',
-  };
-  for (const [collection, selector] of Object.entries(addTargets)) {
-    const target = app.querySelector<HTMLElement>(selector);
-    if (
-      target !== null &&
-      target.querySelector(`.owner-inline-add[data-collection="${collection}"]`) === null
-    ) {
-      target.append(ownerButton('new', collection));
-    }
-  }
-}
+/** Pauses before trying again to read entries that the node did not have yet. */
+const RETRY_DELAYS_MS = [8_000, 20_000, 45_000];
 
 function applyMeta(view: View): void {
   document.title = view.title;
@@ -201,6 +60,50 @@ function scrollToAnchor(anchor: string): boolean {
   if (target === null) return false;
   target.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return true;
+}
+
+/** The content after one entry was published. */
+function withEntity(loaded: ContentLoadResult, entity: AnyEntity): ContentLoadResult {
+  let raw: ContentBundle;
+  if (entity.kind === 'site') {
+    raw = { ...loaded.raw, site: entity };
+  } else {
+    const key = (Object.keys(COLLECTION_KINDS) as (keyof typeof COLLECTION_KINDS)[]).find(
+      (item) => COLLECTION_KINDS[item] === entity.kind,
+    )!;
+    const others = (loaded.raw[key] as readonly AnyEntity[]).filter(
+      (item) => item.id !== entity.id,
+    );
+    raw = { ...loaded.raw, [key]: [...others, entity] };
+  }
+  return {
+    ...loaded,
+    raw,
+    bundle: publicBundle(raw),
+    publishedIds: [...new Set([...loaded.publishedIds, entity.id])],
+  };
+}
+
+/** Remembers on this device that the owner signed in. Storage can be blocked. */
+function ownerMemory(name: string) {
+  const key = `qwb-owner:${name}`;
+  return {
+    get: (): boolean => {
+      try {
+        return localStorage.getItem(key) === '1';
+      } catch {
+        return false;
+      }
+    },
+    set: (signedIn: boolean): void => {
+      try {
+        if (signedIn) localStorage.setItem(key, '1');
+        else localStorage.removeItem(key);
+      } catch {
+        // The owner signs in by hand next time.
+      }
+    },
+  };
 }
 
 async function boot(): Promise<void> {
@@ -220,152 +123,240 @@ async function boot(): Promise<void> {
           limit: SEARCH_LIMIT,
           fallback: seed,
         });
-
   const bridge = detectBridge(window);
-  let loaded: ContentLoadResult = await source.load();
-  const initialEntities = [
-    loaded.raw.site,
-    ...loaded.raw.services,
-    ...loaded.raw.steps,
-    ...loaded.raw.works,
-    ...loaded.raw.prices,
-    ...loaded.raw.articles,
-  ];
-  const unpublishedIds = new Set(
-    initialEntities.map((entity) => entity.id).filter((id) => !loaded.publishedIds.includes(id)),
-  );
-  const owner: OwnerState = await resolveOwner({
-    ownerName: publishingName,
-    bridge,
-    nameOwner: (name) => fetchNameOwner(name),
-  });
 
+  let loaded = await source.load();
+  let retriesLeft = RETRY_DELAYS_MS.length;
   let currentRoute = parseRoute(window.location.hash);
+  let currentHash = window.location.hash;
   let teardownNavbar: (() => void) | null = null;
-  let teardownOwner: (() => void) | null = null;
   let teardownMedia: (() => void) | null = null;
-  let ownerNotice = '';
+  let tools: OwnerTools | null = null;
+  let login: 'idle' | 'waiting' = 'idle';
+  let loginMessage = '';
+
+  const notice = (): string => {
+    if (loaded.status === 'ready') return '';
+    const text =
+      retriesLeft > 0
+        ? 'Some content is still arriving from Qortal…'
+        : 'Some content could not be loaded from Qortal. Reload the page to try again.';
+    return `<p class="content-notice" role="status">${text}</p>`;
+  };
+
+  /** A quiet row at the very end of the page, and the owner's status once signed in. */
+  const ownerStrip = (): string => {
+    if (publishingName === null) return '';
+    const inner =
+      tools !== null
+        ? `<span>Signed in as <strong>${escapeHtml(publishingName)}</strong></span>
+          <button type="button" data-owner="edit">Edit site</button>
+          <button type="button" data-owner="exit">Exit</button>`
+        : login === 'waiting'
+          ? '<span role="status">Waiting for Qortal. Please approve the request…</span>'
+          : `<button type="button" data-owner="login">Owner login</button><span role="status">${escapeHtml(loginMessage)}</span>`;
+    return `<div class="owner-strip${tools === null ? '' : ' owner-strip--active'}">${inner}</div>`;
+  };
+  const refreshStrip = (): void => {
+    const strip = app.querySelector('.owner-strip');
+    if (strip !== null) strip.outerHTML = ownerStrip();
+  };
+
+  /** What the page shows: the owner also sees sections that are hidden. */
+  const shownContent = (): ContentBundle => {
+    const { bundle } = loaded;
+    if (tools === null) return resolveOwnerContactLinks(bundle, publishingName);
+    const sections = bundle.site.payload.sections.map((item) => ({ ...item, visible: true }));
+    const site = { ...bundle.site, payload: { ...bundle.site.payload, sections } };
+    return resolveOwnerContactLinks({ ...bundle, site }, publishingName);
+  };
 
   const render = (route: Route): void => {
     teardownMedia?.();
-    teardownOwner?.();
-    teardownOwner = null;
-    const content = resolveOwnerContactLinks(
-      isOwner(owner)
-        ? {
-            ...loaded.bundle,
-            site: {
-              ...loaded.bundle.site,
-              payload: {
-                ...loaded.bundle.site.payload,
-                sections: loaded.raw.site.payload.sections.map((section) => ({
-                  ...section,
-                  visible: true,
-                })),
-              },
-            },
-          }
-        : loaded.bundle,
-      publishingName,
-    );
+    teardownNavbar?.();
+    const content = shownContent();
     const view = resolveView(route, content);
     const activeHref =
-      route.kind === 'home' && route.anchor !== undefined ? `#${route.anchor}` : '';
-
-    const notice =
-      loaded.status === 'ready'
-        ? ''
-        : `<p class="content-notice" role="status">Some content could not be loaded from Qortal, so the built-in version is shown in places.</p>`;
-    const ownerEditor = isOwner(owner) ? renderOwnerEditorHost(ownerNotice) : '';
+      route.kind === 'home' && route.anchor !== undefined
+        ? `#${route.anchor}`
+        : route.kind === 'posts' || route.kind === 'post'
+          ? '#/posts'
+          : '';
+    const footer =
+      tools !== null || content.site.payload.footerVisible !== false
+        ? renderFooter(content.site)
+        : '';
 
     app.innerHTML = `${renderNavbar(content.site, activeHref)}
-${ownerEditor}
-${notice}
 ${view.html}
-${isOwner(owner) || content.site.payload.footerVisible !== false ? renderFooter(content.site) : ''}`;
+${footer}
+${ownerStrip()}
+${notice()}`;
 
     applyMeta(view);
-    // Also repair links from older QDN resources, without republishing owner data.
+    // Formatted text can hold Q-Mail links of an earlier publisher.
     for (const link of app.querySelectorAll<HTMLAnchorElement>('a[href]')) {
       const href = link.getAttribute('href') ?? '';
       const corrected = normalizeContactLink(href, publishingName);
       if (corrected !== href) link.setAttribute('href', corrected);
     }
-    view.mount?.(app, { content });
+    view.mount?.(app, { content, publishingName });
     teardownMedia = mountQdnMedia(app, bridge);
-
-    if (isOwner(owner)) addInlineOwnerControls(app, loaded.raw);
-
-    if (isOwner(owner)) {
-      if (app.querySelector('#owner-editor') !== null) {
-        teardownOwner = mountOwnerConsole(app, {
-          raw: loaded.raw,
-          deps: {
-            owner,
-            name: publishingName ?? '',
-            reader: createHttpReader(),
-            writer: createBridgeWriter(
-              bridge ?? { request: () => Promise.reject(new Error('no bridge')) },
-            ),
-          },
-          onRawChange: (raw, message) => {
-            loaded = { ...loaded, raw, bundle: publicBundle(raw) };
-            ownerNotice = message;
-            render(currentRoute);
-          },
-          unpublishedIds: [...unpublishedIds],
-          onPublished: (id) => unpublishedIds.delete(id),
-        });
-      }
-    }
-
-    teardownNavbar?.();
+    tools?.decorate();
     teardownNavbar = mountNavbar(route.kind === 'home' ? { scrollSpySectionIds: SECTION_IDS } : {});
-
-    if (route.kind === 'home' && route.anchor !== undefined) scrollToAnchor(route.anchor);
   };
 
+  const renderInPlace = (): void => {
+    const { scrollY } = window;
+    render(currentRoute);
+    window.scrollTo({ top: scrollY, behavior: 'instant' });
+  };
+
+  /* Owner ------------------------------------------------------------------- */
+
+  const signIn = async (remembered: boolean): Promise<void> => {
+    if (publishingName === null || tools !== null || login === 'waiting') return;
+    login = 'waiting';
+    refreshStrip();
+    const owner = await resolveOwner({
+      ownerName: publishingName,
+      bridge,
+      nameOwner: (name) => fetchNameOwner(name),
+    });
+    const memory = ownerMemory(publishingName);
+    login = 'idle';
+    if (!isOwner(owner) || bridge === null) {
+      memory.set(false);
+      loginMessage = remembered || isOwner(owner) ? '' : VISITOR_REASON_TEXT[owner.reason];
+      refreshStrip();
+      return;
+    }
+    try {
+      const { createOwnerTools } = await import('./owner/tools');
+      tools = createOwnerTools({
+        app,
+        deps: {
+          owner,
+          name: publishingName,
+          reader: createHttpReader(),
+          writer: createBridgeWriter(bridge),
+        },
+        content: () => loaded,
+        onSaved: (entity) => {
+          loaded = withEntity(loaded, entity);
+          renderInPlace();
+        },
+        mountMedia: (root) => mountQdnMedia(root, bridge),
+      });
+      memory.set(true);
+      loginMessage = '';
+      renderInPlace();
+    } catch (error) {
+      console.error('QWB owner tools failed to load:', error);
+      loginMessage = 'The editing tools could not be loaded. Please reload the page.';
+      refreshStrip();
+    }
+  };
+  const signOut = async (): Promise<void> => {
+    if (tools === null || !(await tools.closeEditor())) return;
+    tools.dispose();
+    tools = null;
+    if (publishingName !== null) ownerMemory(publishingName).set(false);
+    renderInPlace();
+  };
+  app.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+    const action = event.target.closest<HTMLElement>('[data-owner]')?.dataset.owner;
+    if (action === 'login') void signIn(false);
+    else if (action === 'edit') tools?.editSite();
+    else if (action === 'exit') void signOut();
+  });
+
+  /* Navigation -------------------------------------------------------------- */
+
   const handleHashChange = (): void => {
+    const { hash } = window.location;
     // A focus target is not a route: honour the focus and keep the current view.
-    if (RESERVED_FOCUS_HASHES.includes(window.location.hash)) {
+    if (RESERVED_FOCUS_HASHES.includes(hash)) {
       focusMainContent();
       return;
     }
-
-    const next = parseRoute(window.location.hash);
-    const sameView = routeKey(next) === routeKey(currentRoute);
-    currentRoute = next;
-
-    if (sameView) {
-      if (next.kind === 'home' && next.anchor !== undefined) scrollToAnchor(next.anchor);
+    if (hash === currentHash) return;
+    if (tools?.isBusy() === true) {
+      // Stay on the page until the owner decides about the unpublished changes.
+      window.history.replaceState(null, '', currentHash === '' ? '#/' : currentHash);
+      void tools.closeEditor().then((closed) => {
+        if (closed) window.location.hash = hash;
+      });
       return;
     }
+    void tools?.closeEditor();
 
-    ownerNotice = '';
-    render(next);
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    const next = parseRoute(hash);
+    const sameView = routeKey(next) === routeKey(currentRoute);
+    currentRoute = next;
+    currentHash = hash;
+    if (!sameView) {
+      render(next);
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+    if (next.kind === 'home' && next.anchor !== undefined) scrollToAnchor(next.anchor);
+  };
+
+  /* Entries that were not on the node yet ------------------------------------- */
+
+  const retryLater = (): void => {
+    const delay = RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - retriesLeft];
+    if (loaded.status !== 'partial' || delay === undefined) return;
+    setTimeout(() => {
+      const start = loaded;
+      void source.load().then((fresh) => {
+        retriesLeft -= 1;
+        // Published something meanwhile: what was read may be older.
+        if (loaded !== start) return retryLater();
+        // Never replace the page under an open editor or a half-written enquiry.
+        const typing = currentRoute.kind === 'quote';
+        if (tools?.isEditing() === true) return retryLater();
+        const before = JSON.stringify(loaded.bundle);
+        const better = fresh.status === 'ready' || fresh.origin === 'qdn';
+        if (better) loaded = fresh;
+        if (!typing && JSON.stringify(loaded.bundle) !== before) renderInPlace();
+        else {
+          app.querySelector('.content-notice')?.remove();
+          app.insertAdjacentHTML('beforeend', notice());
+        }
+        retryLater();
+      });
+    }, delay);
   };
 
   if (loaded.diagnostics.length > 0) console.warn('QWB content diagnostics:', loaded.diagnostics);
 
   mountSkipLink();
   mountScrollToTop();
+  mountExternalLinks();
   render(currentRoute);
+  if (currentRoute.kind === 'home' && currentRoute.anchor !== undefined) {
+    scrollToAnchor(currentRoute.anchor);
+  }
   window.addEventListener('hashchange', handleHashChange);
+  retryLater();
+  if (publishingName !== null && ownerMemory(publishingName).get()) void signIn(true);
 }
 
 /**
- * Last-resort guard: an unexpected boot failure must never leave the public page
- * blank. The static fallback still names the site and gives a working contact path.
+ * Last-resort guard: an unexpected failure must never leave the page blank. The
+ * fallback still names the site and gives a working way to make contact.
  */
 function renderBootFailure(error: unknown): void {
   console.error('QWB boot failed:', error);
   const app = document.getElementById('app');
   if (app === null) return;
+  const mail = normalizeContactLink(OWNER_QMAIL, resolvePublishingName(window.location.pathname));
   app.innerHTML = `<main id="main-content" class="container py-5" tabindex="-1">
 <h1>Qortal Web Builders</h1>
-<p>Custom websites and custom Qortal apps. The page could not start its dynamic content, but the contact details below still work.</p>
-<p><a href="#contact">Contact and request a free quote</a></p>
+<p>Custom websites and custom Qortal apps. The page could not be shown. Please reload it, or write to us.</p>
+<p><a href="${escapeHtml(mail)}">Write a Q-Mail</a></p>
 </main>`;
 }
 

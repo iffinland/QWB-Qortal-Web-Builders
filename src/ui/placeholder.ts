@@ -1,14 +1,6 @@
 /**
- * Phase-1 placeholder covers.
- *
- * The published site shipped eight 1920x1080 project screenshots (6.6 MB, 74 %
- * of the payload). They are not carried into the app bundle: project previews
- * become QDN-managed media (`THUMBNAIL`) in Phase 2-3, and unknown-provenance
- * stock imagery is explicitly not carried forward.
- *
- * Until then a work card renders a deterministic, on-brand placeholder that
- * keeps the card anatomy (full-width image cropped to 200 px) intact. It is a
- * `data:` URI, which the production render CSP allows for `img-src`.
+ * Placeholder covers for projects without a picture: an on-brand SVG that is always
+ * the same for the same title. A `data:` URI, which the render CSP allows.
  */
 
 function hashString(value: string): number {
@@ -64,7 +56,6 @@ export function placeholderCover(label: string): string {
 </g>
 <text x="70" y="110" font-family="Montserrat, 'Open Sans', sans-serif" font-size="34" font-weight="700" fill="#ffffff" fill-opacity="0.85" letter-spacing="3">QWB</text>
 <text x="70" y="560" font-family="Montserrat, 'Open Sans', sans-serif" font-size="46" font-weight="700" fill="#ffffff">${title}</text>
-<text x="70" y="610" font-family="'Open Sans', sans-serif" font-size="26" fill="#ffffff" fill-opacity="0.8">Preview coming soon</text>
 </svg>`;
 
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;

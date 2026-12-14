@@ -1,5 +1,4 @@
 import type { SiteEntity, SiteUiCopy } from './schema';
-import { OWNER_QMAIL } from './contact-link';
 
 /** Defaults keep already-published schema-v1 site resources compatible. */
 export const DEFAULT_SITE_UI: SiteUiCopy = {
@@ -15,7 +14,7 @@ export const DEFAULT_SITE_UI: SiteUiCopy = {
     'Websites and Qortal apps built by Qortal Web Builders, each with a project page and direct links to the live site.',
   worksNote:
     'Every project below is published on the Qortal Data Network. Open a project for its gallery, description and live links.',
-  worksCta: { label: 'Request a free quote', href: OWNER_QMAIL },
+  worksCta: { label: 'Request a free quote', href: '#/quote' },
   postsHeading: 'Notes from the workshop',
   postsDescription:
     'How we work, what we need from you, and why a custom website or Qortal app is worth the effort.',

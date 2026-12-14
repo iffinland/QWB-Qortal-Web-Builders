@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { qdnMediaUrl, resolveImageUrl, videoUrl, isQdnAbsolutePath } from '../src/content/media';
 import type { ImageRef } from '../src/content/schema';
 import { placeholderCover } from '../src/ui/placeholder';
-import { isSafeHref } from '../src/ui/html';
 
 describe('media reference resolution', () => {
   it('builds absolute /arbitrary paths for QDN images', () => {
@@ -44,9 +43,10 @@ describe('media reference resolution', () => {
     expect(cover).not.toContain('<script>');
   });
 
-  it('only treats in-app hashes and qortal:// links as safe', () => {
-    expect(isSafeHref('#/work/a')).toBe(true);
-    expect(isSafeHref('qortal://APP/Q-Mail')).toBe(true);
-    expect(isSafeHref('https://example.org')).toBe(false);
+  it('finds bundled images by key and by the file name of an older build', () => {
+    const bundled = (src: string) =>
+      resolveImageUrl({ source: 'bundled', src, alt: 'a' }, placeholderCover);
+    expect(bundled('asset:logo')).toContain('qwb-logo-full');
+    expect(bundled('./assets/qwb-logo-full-OLDHASH.jpg')).toBe(bundled('asset:logo'));
   });
 });

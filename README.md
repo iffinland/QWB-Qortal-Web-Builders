@@ -36,7 +36,7 @@ npm run build        # tsc --noEmit && vite build  → dist/
 npm run preview      # serve the production build on :4173
 npm run typecheck    # tsc --noEmit
 npm test             # vitest run
-npm run test:browser # local Chromium editor workflow with a simulated Qortal bridge
+npm run test:browser # Chrome: visitor, owner editor and phone, with a simulated Qortal host
 npm run lint         # eslint .
 npm run format       # prettier --write .
 ```
@@ -48,7 +48,7 @@ npm run format       # prettier --write .
   reads/writes and Q-Mail recipients follow the name in the render URL.
 - Hash-based routing, because Core's index-fallback routing applies only to `APP`
   resources: every dynamic view lives in the URL hash (`#/works`, `#/posts`,
-  `#/post/<slug>`). The legacy `#section_N` anchors still resolve to the home view.
+  `#/post/<slug>`, `#/quote`). The legacy `#section_N` anchors still resolve to the home view.
 - All runtime asset URLs are relative (`base: './'`), so the build works from any
   QDN resource path.
 
@@ -64,46 +64,43 @@ revisions are not a current compatibility guarantee.
 
 ```text
 index.html            viewport meta, skip link, #app, scroll-to-top button
-src/main.ts           boot: load content → resolve hash route → render shell → mount behaviour
-src/router.ts         hash routes (#/ , #/works, #/posts, #/post/<slug>) + legacy #section_N
+src/main.ts           boot: load content → render the route → owner login on request
+src/router.ts         hash routes (#/ , #/works, #/posts, #/post/<slug>, #/quote) + legacy #section_N
 src/content/
   schema.ts           entity envelope, payload validators, identifier policy
   seed.ts             built-in starting content
   repository.ts       content-source boundary, tombstone filter, deterministic ordering
   media.ts            image reference → absolute /arbitrary/... URL
+src/owner/            editor and owner controls, loaded only after the owner signed in
 src/styles/           design tokens, theme, editor and component styles
 src/ui/               rendering helpers, images, navbar behaviour, skip link, scroll-to-top
 src/views/            one module per section/view: render(data) → HTML, plus a mount() hook
 tests/                vitest + jsdom
 ```
 
-Owner controls attach directly to public cards and sections and open a mobile
-modal editor; there is no visible central owner-tools bar. The
-publishing name is resolved from the Qortal render URL, ownership is checked
-fail-closed against the connected account, and every save is revision-checked,
-published to QDN and read back before success is reported.
+The page renders without asking the visitor for a Qortal account. The small
+"Owner login" button at the end of the page asks for it; after a successful login
+the same device signs the owner in automatically until they press "Exit".
 
 ## Current functionality
 
-The owner confirmed the Qortal runtime tests passed on 2026-11-20. The descriptions
-below document implemented functionality, not a phased roadmap or a comparison
-with an external visual baseline. No separate future roadmap is maintained here.
+**Visitors** see services, portfolio, process, packages, contact, project pages and
+articles. `#/quote` turns a few answers into a message that they copy and send with
+Q-Mail; the page itself sends and stores nothing. Qortal does not open web
+addresses, so a click on one copies it and a large badge confirms that.
 
-The owner can edit site identity and assets, navigation, section visibility and
-headings, contact/footer/meta copy, services, steps, projects, pricing, articles,
-and all labels used by the public sub-pages. Collection items can be added,
-edited, hidden or tombstoned through contextual controls. Hidden items can be
-restored from the owner's hidden-content list. Section/footer visibility is
-reversible. Image and video fields accept files
-from the owner's device; media is published to QDN before the JSON entity that
-references it. Deployment of the app archive itself remains outside this
-repository. No QDN write occurs unless the verified owner explicitly saves.
+**The owner** adds, edits, moves, hides and deletes entries with the buttons beside
+the content. The editor has:
 
-Rich-text fields support bold, italic, underline, headings, lists, links and
-undo/redo. DOMPurify sanitizes formatting before rendering. Navigation, contact
-rows, buttons and lists use separate labeled controls instead of technical text
-formats. Media previews support individual removal, clearing and restoring the
-original selection. Selecting a new gallery replaces the current gallery.
+- formatted text (Tiptap): headings, bold, italic, underline, strikethrough, links,
+  lists, highlighted notes, code, images, tables, dividing lines, undo/redo;
+- pictures and videos from the device, with description, order and drag and drop;
+- separate fields for menus, buttons, contact rows and lists;
+- a preview that uses the public views, and a message at every field that needs it;
+- a question before anything unpublished is lost.
+
+Nothing is published before the owner presses Publish. Each publish is checked
+against the current revision and read back from the node.
 
 ## Build and publish
 
@@ -119,30 +116,22 @@ Publish the ZIP as `WEBSITE` under the intended registered name. `index.html` an
 updates do not erase separately published content. Outside a recognized Qortal
 render URL the app shows built-in content and disables owner tools.
 
-Images (up to 10 MiB each) and videos (up to 200 MiB) are copied into memory as
-soon as selected, before Android's temporary file permission can expire. Media
-is published as a raw `IMAGE`/`VIDEO` resource. The device filename is metadata,
-not a URL suffix. Playback/display resolves the node URL through
-`GET_QDN_RESOURCE_URL`, with bounded build/load retries and an absolute raw URL
-fallback. Previously saved filename-bearing references remain compatible.
+Images (up to 10 MiB each) and videos (up to 200 MiB) are copied into memory as soon
+as they are chosen, before Android's temporary permission can expire. PNG, JPEG and
+WebP pictures are reduced to at most 1920 pixels and stored as WebP when that is
+smaller. Media is published as a raw `IMAGE`/`VIDEO` resource before the entry that
+refers to it.
 
 ## Validation
 
-The latest automated run passed 120 Vitest tests, TypeScript, ESLint and the
-production build. The owner confirmed real Qortal runtime tests passed on
-2026-11-20 after the published-media URL correction. That runtime confirmation
-is user-reported; automated browser tests use a simulated bridge/resource server.
+Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run format:check` and
+`npm run build` before a release.
 
-For the browser workflow, install Chromium (or Playwright Chromium) and FFmpeg.
-Start `npm run dev -- --host 127.0.0.1` in another terminal, then run
-`npm run test:browser`. It tests selection, byte-preserving uploads, public image
-loading/video playback, reloads, media removal, rich text, save failure/retry and
-mobile/desktop modals. `CHROMIUM_PATH` selects a system browser; `QWB_TEST_URL`
-overrides the default `http://127.0.0.1:5173`. Otherwise the test uses system
-Chromium when available, or a Playwright-installed browser (`npx playwright
-install chromium`). Screenshots go to ignored `test-results/`.
-See [`docs/architecture.md`](docs/architecture.md) for
-persistence and lifecycle details.
+For the browser test install FFmpeg and Chrome or Chromium, start
+`npm run dev -- --host 127.0.0.1` in another terminal and run
+`npm run test:browser`. `CHROMIUM_PATH` selects the browser and `QWB_TEST_URL`
+another address. Screenshots go to the ignored `test-results/`. The Qortal host is
+simulated there, so publish and check a release once in a real Qortal client too.
 
 ## Documentation
 

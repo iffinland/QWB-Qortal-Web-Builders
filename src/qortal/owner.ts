@@ -98,7 +98,7 @@ export const VISITOR_REASON_TEXT: Readonly<Record<VisitorReason, string>> = {
   'publishing-name-unknown': 'Open this site through its Qortal render address to edit it.',
   'no-qortal-bridge': 'Open this site inside Qortal to sign in as the owner.',
   'no-account': 'No Qortal account is connected.',
-  'owner-name-unregistered': 'The configured owner name is not registered.',
+  'owner-name-unregistered': 'The name of this site is not registered.',
   'not-owner': 'The connected account is not the owner of this site.',
-  'check-failed': 'The owner check could not be completed.',
+  'check-failed': 'The sign-in was declined or could not be completed.',
 };

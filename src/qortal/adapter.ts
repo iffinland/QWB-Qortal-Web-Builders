@@ -13,8 +13,7 @@
  *    holds a writer, and `content/save.ts` refuses to call it without an owner check.
  *
  * Both are interfaces so that the content layer and the tests never touch a
- * live node. The concrete implementations here are thin and are covered by mock
- * `fetch`/bridge tests; a live node was not available for this beta.
+ * live node.
  */
 
 /** Minimal JSON-compatible value, used for payloads crossing the adapter. */
@@ -45,7 +44,7 @@ export interface QdnWriter {
   /** Publishes owner-selected media before its JSON entity references it. */
   publishFile?(request: {
     readonly name: string;
-    readonly service: 'IMAGE' | 'VIDEO' | 'FILE';
+    readonly service: 'IMAGE' | 'VIDEO';
     readonly identifier: string;
     readonly title: string;
     readonly file: File;
@@ -60,6 +59,16 @@ export interface QortalBridge {
 // Some Qortal mobile hosts inject this as a global binding without adding it to
 // `window`. `typeof` keeps the lookup safe in ordinary browsers.
 declare const qortalRequest: unknown;
+
+/** A node that does not answer must not keep a page or a save waiting forever. */
+const READ_TIMEOUT_MS = 20_000;
+
+/**
+ * Up to this size a file travels as base64 text, which every Qortal client takes.
+ * A larger one is handed over as a file, so that a phone does not have to hold
+ * several copies of a video in memory.
+ */
+const BASE64_LIMIT_BYTES = 10 * 1024 * 1024;
 
 export class QdnHttpError extends Error {
   readonly status: number;
@@ -148,6 +157,7 @@ export function createHttpReader(
   const get = async (url: string): Promise<Response> => {
     const response = await fetchImpl(`${baseUrl}${url}`, {
       headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
     });
     return response;
   };
@@ -202,7 +212,10 @@ export async function fetchNameOwner(
   baseUrl = '',
 ): Promise<string | null> {
   const url = `/names/${encodeURIComponent(name)}`;
-  const response = await fetchImpl(`${baseUrl}${url}`, { headers: { Accept: 'application/json' } });
+  const response = await fetchImpl(`${baseUrl}${url}`, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+  });
   if (response.status === 404) return null;
   if (!response.ok) throw new QdnHttpError(response.status, url);
   const body: unknown = await response.json();
@@ -241,8 +254,9 @@ export function createBridgeWriter(bridge: QortalBridge): QdnWriter {
         identifier,
         title,
         filename: file.name,
-        data64: await fileToBase64(file),
-        encoding: 'base64',
+        ...(file.size > BASE64_LIMIT_BYTES
+          ? { file }
+          : { data64: await fileToBase64(file), encoding: 'base64' }),
       });
       const accepted = typeof response === 'object' && response !== null && 'signature' in response;
       if (!accepted) throw new Error('the platform did not confirm the media publish');

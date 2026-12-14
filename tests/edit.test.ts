@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { newIdentifier, setHidden, slugFromTitle, swapOrder, tombstone } from '../src/content/edit';
+import {
+  newIdentifier,
+  setHidden,
+  slugFromTitle,
+  movedOrder,
+  tombstone,
+} from '../src/content/edit';
 import { validateEntity, isValidIdentifier, MAX_IDENTIFIER_LENGTH } from '../src/content/schema';
 import { seedBundle } from '../src/content/seed';
 
@@ -29,15 +35,13 @@ describe('edit helpers', () => {
     expect(validateEntity(deleted).ok).toBe(true);
   });
 
-  it('reorders by swapping sparse order values with the neighbour', () => {
-    const list = seedBundle.works.slice(0, 3);
-    const pair = swapOrder(list, 1, 'up', 7);
-    expect(pair).not.toBeNull();
-    const [moved, neighbour] = pair!;
-    expect(moved.id).toBe(list[1]!.id);
-    expect(moved.order).toBe(list[0]!.order);
-    expect(neighbour.order).toBe(list[1]!.order);
-    expect(swapOrder(list, 0, 'up', 7)).toBeNull();
-    expect(swapOrder(list, list.length - 1, 'down', 7)).toBeNull();
+  it('moves an entry between its new neighbours by changing only its own order', () => {
+    const list = seedBundle.works.slice(0, 4);
+    const orders = list.map((work) => work.order);
+    expect(movedOrder(list, list[2]!.id, 'up')).toBe((orders[0]! + orders[1]!) / 2);
+    expect(movedOrder(list, list[1]!.id, 'up')).toBeLessThan(orders[0]!);
+    expect(movedOrder(list, list[2]!.id, 'down')).toBeGreaterThan(orders[3]!);
+    expect(movedOrder(list, list[0]!.id, 'up')).toBeNull();
+    expect(movedOrder(list, list[3]!.id, 'down')).toBeNull();
   });
 });

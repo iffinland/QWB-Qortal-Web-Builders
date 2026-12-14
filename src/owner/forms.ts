@@ -1,755 +1,631 @@
 /**
- * Form model for the owner console.
+ * Form model of the editor.
  *
- * Every editable entity kind is described by a list of fields. Values are plain
- * strings (or booleans for checkboxes) so the browser form can round-trip them.
- * `toValues` reads an entity into fields, `fromValues` rebuilds a candidate
- * entity from the fields and reports every problem in plain words. Fields that
- * the form does not show are kept from the base entity, so editing never drops
- * data the owner cannot see.
- *
- * Text conventions used in the textareas:
- *  - one item per line for lists (bullets, paragraphs, image refs, links);
- *  - `label | href` for links and CTAs (href must be `#…` or `qortal://…`);
- *  - image refs: `qdn | name | identifier | filename | alt`,
- *    `placeholder | label | alt`, or `bundled | src | alt`;
- *  - article body: `## heading`, `- bullet`, `> note`, anything else is a paragraph.
+ * `FORMS` describes the fields of every entity kind, `toValues` reads an entity
+ * into field values and `fromValues` builds the next revision from them. Values
+ * keep their structure (rows, image references, HTML); nothing is packed into
+ * text, so a `|` or a line break in a title cannot damage the content. Whatever a
+ * form does not show is kept from the base entity.
  */
 
 import type {
   AnyEntity,
-  ArticleBlock,
-  ArticleEntity,
   ContactColumn,
   EntityKind,
   ImageRef,
-  Inline,
   LinkRef,
-  PriceLine,
   SiteEntity,
+  SiteUiCopy,
   VideoRef,
-  WorkEntity,
 } from '../content/schema';
-import { isAllowedHref, isValidSlug } from '../content/schema';
+import { SECTION_IDS, isValidSlug } from '../content/schema';
+import { checkLink } from '../content/links';
 import { siteUi } from '../content/site-ui';
+import { blocksToRich, plainToHtml, richToBlocks, richToLines } from '../ui/rich-text';
 
-export type FieldType = 'text' | 'textarea' | 'checkbox';
+/** An image that renders as nothing, for places where the schema requires one. */
+export const NO_IMAGE: ImageRef = { source: 'placeholder', label: 'No image', alt: 'No image' };
 
-export interface FieldSpec {
-  readonly name: string;
+export interface Column {
   readonly label: string;
-  readonly type: FieldType;
-  readonly help?: string;
-  readonly rows?: number;
-  readonly media?: 'image' | 'images' | 'video' | 'file';
+  readonly kind: 'text' | 'link' | 'toggle' | 'fixed';
+  readonly optional?: boolean;
+  readonly placeholder?: string;
 }
 
-export type FormValues = Readonly<Record<string, string | boolean>>;
+interface FieldBase {
+  readonly name: string;
+  readonly label: string;
+  readonly help?: string;
+  readonly required?: boolean;
+  /** Short settings go to the side column, the text itself to the main one. */
+  readonly side?: boolean;
+}
+
+export type PlainField = FieldBase & {
+  readonly type: 'text' | 'textarea' | 'checkbox' | 'slug' | 'tags' | 'image' | 'images' | 'video';
+};
+export type RichField = FieldBase & { readonly type: 'rich'; readonly tools: 'basic' | 'full' };
+export type RowsField = FieldBase & {
+  readonly type: 'rows';
+  readonly columns: readonly Column[];
+  /** Exactly one row, without add and remove. */
+  readonly single?: boolean;
+  /** The rows themselves are set by the app; only their cells change. */
+  readonly locked?: boolean;
+  readonly addLabel?: string;
+};
+export type Field = PlainField | RichField | RowsField;
+
+export interface FieldGroup {
+  readonly id: string;
+  readonly title: string;
+  readonly fields: readonly Field[];
+}
+
+export interface FormValues {
+  readonly text: Record<string, string>;
+  readonly flags: Record<string, boolean>;
+  readonly rich: Record<string, string>;
+  readonly rows: Record<string, readonly (readonly string[])[]>;
+  readonly images: Record<string, readonly ImageRef[]>;
+  readonly video: Record<string, VideoRef | null>;
+}
+
+export interface FieldError {
+  readonly field: string;
+  readonly message: string;
+}
 
 export type FormResult =
   | { readonly ok: true; readonly entity: AnyEntity }
-  | { readonly ok: false; readonly errors: readonly string[] };
+  | { readonly ok: false; readonly errors: readonly FieldError[] };
 
-const TITLE: FieldSpec = { name: 'title', label: 'Title', type: 'text' };
-const SLUG: FieldSpec = {
+const LABEL: Column = { label: 'Button text', kind: 'text' };
+const LINK: Column = { label: 'Address', kind: 'link' };
+
+const TITLE: Field = { name: 'title', label: 'Title', type: 'text', required: true };
+const SLUG: Field = {
   name: 'slug',
-  label: 'Address (slug)',
-  type: 'text',
-  help: 'Lowercase letters, digits and dashes. Fixed once published.',
+  label: 'Page address',
+  type: 'slug',
+  required: true,
+  side: true,
 };
-const SUMMARY: FieldSpec = { name: 'summary', label: 'Short summary', type: 'textarea', rows: 2 };
-const IMAGES_HELP =
-  'One per line: qdn | name | identifier | filename | alt, or placeholder | label | alt';
 
-export const FORM_FIELDS: Readonly<Record<EntityKind, readonly FieldSpec[]>> = {
-  site: [
-    { name: 'title', label: 'Brand name', type: 'text' },
-    { name: 'tagline', label: 'Tagline', type: 'text' },
-    { name: 'since', label: 'Brand date / since text', type: 'text' },
-    { name: 'logo', label: 'Main logo', type: 'text', help: IMAGES_HELP, media: 'image' },
-    { name: 'mark', label: 'Footer icon', type: 'text', help: IMAGES_HELP, media: 'image' },
-    {
-      name: 'nav',
-      label: 'Navigation',
-      type: 'textarea',
-      rows: 6,
-      help: 'One per line: label | href',
-    },
-    {
-      name: 'sections',
-      label: 'Home sections',
-      type: 'textarea',
-      rows: 6,
-      help: 'Do not change ids. One per line: id | heading | shown (true/false)',
-    },
-    { name: 'heroHeading', label: 'Hero heading', type: 'text' },
-    { name: 'heroSubtitle', label: 'Hero subtitle', type: 'textarea', rows: 3 },
-    {
-      name: 'heroPrimary',
-      label: 'Hero button 1',
-      type: 'text',
-      help: 'label | href  (e.g. Request a quote | #contact)',
-    },
-    { name: 'heroSecondary', label: 'Hero button 2', type: 'text', help: 'label | href' },
-    { name: 'contactHeading', label: 'Contact heading', type: 'text' },
-    { name: 'contactIntro', label: 'Contact intro', type: 'textarea', rows: 3 },
-    {
-      name: 'contactRows',
-      label: 'Contact details',
-      type: 'textarea',
-      rows: 6,
-      help: 'One row per line: Column | Label | Value | href  (href: qortal://… or #…)',
-    },
-    { name: 'creditNote', label: 'Footer note', type: 'text' },
-    {
-      name: 'footerCredit',
-      label: 'Footer credit',
-      type: 'textarea',
-      rows: 3,
-      help: 'One segment per line: text | optional href',
-    },
-    { name: 'metaTitle', label: 'Browser title', type: 'text' },
-    { name: 'metaDescription', label: 'Search description', type: 'textarea', rows: 2 },
-    { name: 'articlesLabel', label: 'Articles label', type: 'text' },
-    { name: 'homeLabel', label: 'Home breadcrumb label', type: 'text' },
-    { name: 'portfolioLabel', label: 'Portfolio breadcrumb label', type: 'text' },
-    { name: 'portfolioIntro', label: 'Homepage portfolio intro', type: 'textarea', rows: 2 },
-    { name: 'portfolioEmpty', label: 'Empty portfolio message', type: 'text' },
-    {
-      name: 'viewAllProjects',
-      label: 'View-all projects button',
-      type: 'text',
-      help: 'Use {count} where the number should appear.',
-    },
-    { name: 'viewProject', label: 'Project-card button', type: 'text' },
-    { name: 'worksHeading', label: 'Portfolio page heading', type: 'text' },
-    { name: 'worksDescription', label: 'Portfolio search description', type: 'textarea', rows: 2 },
-    { name: 'worksNote', label: 'Portfolio page intro', type: 'textarea', rows: 3 },
-    { name: 'worksCta', label: 'Portfolio page button', type: 'text', help: 'label | href' },
-    { name: 'postsHeading', label: 'Articles page heading', type: 'text' },
-    { name: 'postsDescription', label: 'Articles search description', type: 'textarea', rows: 2 },
-    { name: 'postsNote', label: 'Articles page intro', type: 'textarea', rows: 3 },
-    { name: 'readMore', label: 'Read-more button', type: 'text' },
-    { name: 'galleryHeading', label: 'Project gallery heading', type: 'text' },
-    { name: 'aboutProjectHeading', label: 'Project description heading', type: 'text' },
-    { name: 'openProjectHeading', label: 'Project links heading', type: 'text' },
-    { name: 'backToProjects', label: 'Back-to-projects button', type: 'text' },
-    { name: 'notFoundTitle', label: 'Not-found browser title', type: 'text' },
-    { name: 'notFoundHeading', label: 'Not-found heading', type: 'text' },
-    {
-      name: 'notFoundMessage',
-      label: 'Not-found message',
-      type: 'text',
-      help: 'Use {path} where the missing address should appear.',
-    },
-    { name: 'backHome', label: 'Not-found back button', type: 'text' },
-  ],
-  service: [
+function button(name: string, label: string, required = true): RowsField {
+  return { name, label, type: 'rows', single: true, required, columns: [LABEL, LINK] };
+}
+
+const UI_FIELDS: readonly (readonly [Exclude<keyof SiteUiCopy, 'worksCta'>, string])[] = [
+  ['homeLabel', 'Home link'],
+  ['portfolioLabel', 'Portfolio link'],
+  ['articlesLabel', 'Articles link'],
+  ['portfolioIntro', 'Home page: portfolio introduction'],
+  ['portfolioEmpty', 'Home page: text when there are no projects'],
+  ['viewAllProjects', 'Home page: button to all projects ({count} = number)'],
+  ['viewProject', 'Project card: button'],
+  ['worksHeading', 'Portfolio page: heading'],
+  ['worksNote', 'Portfolio page: introduction'],
+  ['worksDescription', 'Portfolio page: search description'],
+  ['galleryHeading', 'Project page: gallery heading'],
+  ['aboutProjectHeading', 'Project page: description heading'],
+  ['openProjectHeading', 'Project page: links heading'],
+  ['backToProjects', 'Project page: back button'],
+  ['postsHeading', 'Articles page: heading'],
+  ['postsNote', 'Articles page: introduction'],
+  ['postsDescription', 'Articles page: search description'],
+  ['readMore', 'Article card: button'],
+  ['notFoundTitle', 'Missing page: browser title'],
+  ['notFoundHeading', 'Missing page: heading'],
+  ['notFoundMessage', 'Missing page: message ({path} = address)'],
+  ['backHome', 'Missing page: button'],
+];
+const LONG_UI = new Set(['worksNote', 'worksDescription', 'postsNote', 'postsDescription']);
+
+const SITE_GROUPS: readonly FieldGroup[] = [
+  {
+    id: 'welcome',
+    title: 'Welcome',
+    fields: [
+      { name: 'heroHeading', label: 'Heading', type: 'text', required: true },
+      { name: 'heroSubtitle', label: 'Introduction', type: 'rich', tools: 'basic' },
+      button('heroPrimary', 'First button'),
+      button('heroSecondary', 'Second button'),
+    ],
+  },
+  {
+    id: 'brand',
+    title: 'Brand',
+    fields: [
+      { name: 'title', label: 'Site name', type: 'text', required: true },
+      { name: 'since', label: 'Text before the name in the footer', type: 'text' },
+      { name: 'logo', label: 'Logo', type: 'image' },
+      { name: 'mark', label: 'Footer icon', type: 'image' },
+    ],
+  },
+  {
+    id: 'menu',
+    title: 'Menu and sections',
+    fields: [
+      {
+        name: 'nav',
+        label: 'Menu',
+        type: 'rows',
+        addLabel: 'Add menu item',
+        columns: [{ label: 'Text', kind: 'text' }, LINK],
+      },
+      {
+        name: 'sections',
+        label: 'Sections of the home page',
+        type: 'rows',
+        locked: true,
+        columns: [
+          { label: 'Section', kind: 'fixed' },
+          { label: 'Heading', kind: 'text' },
+          { label: 'Shown to visitors', kind: 'toggle' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'contact',
+    title: 'Contact',
+    fields: [
+      { name: 'contactHeading', label: 'Heading', type: 'text', required: true },
+      { name: 'contactIntro', label: 'Introduction', type: 'rich', tools: 'basic' },
+      {
+        name: 'contactRows',
+        label: 'Contact details',
+        type: 'rows',
+        addLabel: 'Add contact detail',
+        help: 'Rows with the same group name are shown together.',
+        columns: [
+          { label: 'Group', kind: 'text' },
+          { label: 'Label', kind: 'text' },
+          { label: 'Text', kind: 'text' },
+          LINK,
+        ],
+      },
+    ],
+  },
+  {
+    id: 'footer',
+    title: 'Footer',
+    fields: [
+      {
+        name: 'footerCredit',
+        label: 'Credit line',
+        type: 'rows',
+        addLabel: 'Add text',
+        help: 'The parts are joined into one line. Add a space where two parts meet.',
+        columns: [
+          { label: 'Text', kind: 'text' },
+          { label: 'Address (optional)', kind: 'link', optional: true },
+        ],
+      },
+      { name: 'creditNote', label: 'Second line', type: 'text' },
+    ],
+  },
+  {
+    id: 'texts',
+    title: 'Page texts',
+    fields: [
+      ...UI_FIELDS.map(([name, label]): PlainField => ({
+        name,
+        label,
+        type: LONG_UI.has(name) ? 'textarea' : 'text',
+        required: true,
+      })),
+      button('worksCta', 'Portfolio page: button'),
+    ],
+  },
+  {
+    id: 'search',
+    title: 'Browser and search',
+    fields: [
+      { name: 'metaTitle', label: 'Browser title', type: 'text', required: true },
+      { name: 'metaDescription', label: 'Search description', type: 'textarea' },
+    ],
+  },
+];
+
+const single = (id: string, title: string, fields: readonly Field[]): readonly FieldGroup[] => [
+  { id, title, fields },
+];
+
+export const FORMS: Readonly<Record<EntityKind, readonly FieldGroup[]>> = {
+  site: SITE_GROUPS,
+  service: single('service', 'Service', [
     TITLE,
-    { name: 'icon', label: 'Icon (emoji)', type: 'text' },
-    SUMMARY,
-    { name: 'bullets', label: 'Bullet points', type: 'textarea', rows: 4, help: 'One per line' },
-    { name: 'cta', label: 'Button (optional)', type: 'text', help: 'label | href' },
-  ],
-  step: [
-    TITLE,
-    { name: 'description', label: 'Description', type: 'textarea', rows: 3 },
+    { name: 'summary', label: 'Description', type: 'rich', tools: 'basic', required: true },
     {
-      name: 'illustration',
-      label: 'Illustration',
-      type: 'text',
-      help: IMAGES_HELP,
-      media: 'image',
+      name: 'bullets',
+      label: 'What is included',
+      type: 'rows',
+      addLabel: 'Add point',
+      columns: [{ label: 'Point', kind: 'text' }],
     },
-  ],
-  work: [
+    { name: 'icon', label: 'Icon (emoji)', type: 'text', required: true, side: true },
+    { ...button('cta', 'Button (optional)', false), side: true },
+  ]),
+  step: single('step', 'Step', [
     TITLE,
-    SLUG,
-    { name: 'featured', label: 'Feature on the homepage', type: 'checkbox' },
-    SUMMARY,
+    { name: 'description', label: 'Description', type: 'rich', tools: 'basic', required: true },
+    { name: 'illustration', label: 'Illustration', type: 'image', side: true },
+  ]),
+  work: single('work', 'Project', [
+    TITLE,
     {
-      name: 'description',
-      label: 'Description',
-      type: 'textarea',
-      rows: 6,
-      help: 'One paragraph per line',
+      name: 'summary',
+      label: 'Short summary',
+      type: 'rich',
+      tools: 'basic',
+      required: true,
+      help: 'Shown on the project card. One or two sentences work best.',
     },
-    { name: 'categories', label: 'Categories', type: 'text', help: 'Comma separated' },
+    { name: 'description', label: 'Description', type: 'rich', tools: 'full', required: true },
+    {
+      name: 'links',
+      label: 'Links to the project',
+      type: 'rows',
+      addLabel: 'Add link',
+      required: true,
+      columns: [LABEL, LINK],
+    },
     {
       name: 'images',
       label: 'Images',
-      type: 'textarea',
-      rows: 4,
-      help: IMAGES_HELP,
-      media: 'images',
+      type: 'images',
+      side: true,
+      help: 'The first image is the cover of the project card.',
     },
-    {
-      name: 'video',
-      label: 'Video (optional)',
-      type: 'text',
-      help: 'qdn | name | identifier | filename | title',
-      media: 'video',
-    },
-    {
-      name: 'links',
-      label: 'Qortal links',
-      type: 'textarea',
-      rows: 3,
-      help: 'One per line: label | qortal://…',
-    },
-  ],
-  price: [
+    { name: 'video', label: 'Video', type: 'video', side: true },
+    { name: 'categories', label: 'Categories', type: 'tags', required: true, side: true },
+    { name: 'featured', label: 'Show on the home page', type: 'checkbox', side: true },
+    SLUG,
+  ]),
+  price: single('price', 'Package', [
     TITLE,
-    { name: 'intro', label: 'Intro', type: 'textarea', rows: 3 },
+    { name: 'intro', label: 'Introduction', type: 'rich', tools: 'basic', required: true },
     {
       name: 'lines',
-      label: 'Price points',
-      type: 'textarea',
-      rows: 4,
-      help: 'One per line: icon | text',
+      label: 'What is included',
+      type: 'rows',
+      addLabel: 'Add point',
+      columns: [
+        { label: 'Icon', kind: 'text', optional: true, placeholder: '✅' },
+        { label: 'Text', kind: 'text' },
+      ],
     },
-    { name: 'cta', label: 'Button', type: 'text', help: 'label | href' },
-    { name: 'note', label: 'Note', type: 'textarea', rows: 2 },
-  ],
-  article: [
+    { name: 'note', label: 'Note', type: 'rich', tools: 'basic', required: true },
+    { ...button('cta', 'Button'), side: true },
+  ]),
+  article: single('article', 'Article', [
     TITLE,
-    SLUG,
-    SUMMARY,
-    { name: 'heroImage', label: 'Cover image', type: 'text', help: IMAGES_HELP, media: 'image' },
     {
-      name: 'body',
-      label: 'Article text',
-      type: 'textarea',
-      rows: 12,
-      help: '## heading, - bullet, > note, other lines are paragraphs',
+      name: 'summary',
+      label: 'Short summary',
+      type: 'rich',
+      tools: 'basic',
+      required: true,
+      help: 'Shown in the article list and above the article.',
     },
-    { name: 'tags', label: 'Tags', type: 'text', help: 'Comma separated' },
-  ],
+    { name: 'body', label: 'Article', type: 'rich', tools: 'full', required: true },
+    { name: 'heroImage', label: 'Cover image', type: 'image', side: true },
+    { name: 'tags', label: 'Tags', type: 'tags', side: true },
+    SLUG,
+  ]),
 };
 
-/* ------------------------------------------------------------------------ */
-/* Parsing helpers                                                           */
-/* ------------------------------------------------------------------------ */
-
-function linesOf(text: string): string[] {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line !== '');
-}
-
-function parts(line: string): string[] {
-  return line.split('|').map((part) => part.trim());
-}
-
-function parseLink(text: string, label: string, errors: string[]): LinkRef | null {
-  const value = text.trim();
-  if (value === '') return null;
-  const [linkLabel = '', href = ''] = parts(value);
-  if (linkLabel === '' || href === '') {
-    errors.push(`${label}: use the form "label | href".`);
-    return null;
-  }
-  if (!isAllowedHref(href)) {
-    errors.push(`${label}: the address must start with # or qortal://.`);
-    return null;
-  }
-  return { label: linkLabel, href };
-}
-
-function parseLinkLines(text: string, label: string, errors: string[]): LinkRef[] {
-  const result: LinkRef[] = [];
-  for (const line of linesOf(text)) {
-    const link = parseLink(line, label, errors);
-    if (link !== null) result.push(link);
-  }
-  return result;
-}
-
-function parseImage(line: string, label: string, errors: string[]): ImageRef | null {
-  const [kind = '', ...rest] = parts(line);
-  if (kind === 'qdn') {
-    const [name = '', identifier = '', filename = '', alt = ''] = rest;
-    if (name === '' || identifier === '' || filename === '') {
-      errors.push(`${label}: qdn images need name, identifier and filename.`);
-      return null;
-    }
-    return { source: 'qdn', service: 'IMAGE', name, identifier, filename, alt };
-  }
-  if (kind === 'placeholder') {
-    const [text = '', alt = ''] = rest;
-    return { source: 'placeholder', label: text || 'Image', alt };
-  }
-  if (kind === 'bundled') {
-    const [src = '', alt = ''] = rest;
-    if (src === '') {
-      errors.push(`${label}: bundled images need a src.`);
-      return null;
-    }
-    return { source: 'bundled', src, alt };
-  }
-  errors.push(`${label}: unknown image type "${kind}". Use qdn, placeholder or bundled.`);
-  return null;
-}
-
-function imageToLine(image: ImageRef): string {
-  switch (image.source) {
-    case 'qdn':
-      return `qdn | ${image.name} | ${image.identifier} | ${image.filename} | ${image.alt}`;
-    case 'placeholder':
-      return `placeholder | ${image.label} | ${image.alt}`;
-    case 'bundled':
-      return `bundled | ${image.src} | ${image.alt}`;
-  }
-}
-
-/**
- * A line that is unchanged from its base image keeps the base object. Text cannot
- * always carry a value that contains the `|` separator, so this keeps untouched
- * images exact.
- */
-function parseImageLine(
-  line: string,
-  label: string,
-  errors: string[],
-  base: ImageRef | undefined,
-): ImageRef | null {
-  if (base !== undefined && imageToLine(base) === line) return base;
-  return parseImage(line, label, errors);
-}
-
-function parseImages(
-  text: string,
-  label: string,
-  errors: string[],
-  base: readonly ImageRef[] = [],
-): ImageRef[] {
-  const result: ImageRef[] = [];
-  linesOf(text).forEach((line, index) => {
-    const image = parseImageLine(line, label, errors, base[index]);
-    if (image !== null) result.push(image);
-  });
-  return result;
-}
-
-function parseImageOne(
-  text: string,
-  label: string,
-  errors: string[],
-  base: ImageRef | undefined,
-): ImageRef | null {
-  const list = linesOf(text);
-  if (list.length === 0) {
-    errors.push(`${label}: required.`);
-    return null;
-  }
-  return parseImageLine(list[0] ?? '', label, errors, base);
-}
-
-function commaList(text: string): string[] {
-  return text
-    .split(',')
-    .map((part) => part.trim())
-    .filter((part) => part !== '');
-}
-
-function imageText(image: ImageRef | undefined): string {
-  return image === undefined ? '' : imageToLine(image);
-}
-
-function linkLine(link: LinkRef | undefined): string {
-  return link === undefined ? '' : `${link.label} | ${link.href}`;
+export function fieldsOf(kind: EntityKind): readonly Field[] {
+  return FORMS[kind].flatMap((group) => group.fields);
 }
 
 /* ------------------------------------------------------------------------ */
-/* Entity -> form values                                                     */
+/* Entity -> values                                                          */
 /* ------------------------------------------------------------------------ */
 
-export function toValues(entity: AnyEntity): Record<string, string | boolean> {
-  const base: Record<string, string | boolean> = { title: entity.title };
+export function emptyValues(): FormValues {
+  return { text: {}, flags: {}, rich: {}, rows: {}, images: {}, video: {} };
+}
+
+const linkRow = (link: LinkRef | undefined): string[][] =>
+  link === undefined ? [] : [[link.label, link.href]];
+const shownImage = (image: ImageRef): ImageRef[] =>
+  image.source === 'placeholder' && image.label === NO_IMAGE.alt ? [] : [image];
+
+export function toValues(entity: AnyEntity): FormValues {
+  const values = emptyValues();
+  const { text, flags, rich, rows, images, video } = values;
+  const formatted = (field: string, plain: string): void => {
+    rich[field] = entity.richText?.[field] ?? plainToHtml(plain);
+  };
+  text.title = entity.title;
+
   switch (entity.kind) {
     case 'site': {
       const p = entity.payload;
       const ui = siteUi(entity);
-      const rows = p.contact.columns.flatMap((column) =>
-        column.rows.map((row) => `${column.title} | ${row.label} | ${row.value} | ${row.href}`),
+      text.title = p.brand.name;
+      text.since = p.brand.since;
+      text.heroHeading = p.hero.heading;
+      text.contactHeading = p.contact.heading;
+      text.creditNote = p.footer.creditNote;
+      text.metaTitle = p.meta.title;
+      text.metaDescription = p.meta.description;
+      for (const [name] of UI_FIELDS) text[name] = ui[name];
+      formatted('heroSubtitle', p.hero.subtitle);
+      formatted('contactIntro', p.contact.intro);
+      images.logo = shownImage(p.logo);
+      images.mark = shownImage(p.mark);
+      rows.heroPrimary = linkRow(p.hero.primaryCta);
+      rows.heroSecondary = linkRow(p.hero.secondaryCta);
+      rows.worksCta = linkRow(ui.worksCta);
+      rows.nav = p.nav.map((item) => [item.label, item.href]);
+      rows.sections = p.sections.map((item) => [item.id, item.label, String(item.visible)]);
+      rows.contactRows = p.contact.columns.flatMap((column) =>
+        column.rows.map((row) => [column.title, row.label, row.value, row.href]),
       );
-      return {
-        ...base,
-        title: p.brand.name,
-        tagline: p.brand.tagline,
-        since: p.brand.since,
-        logo: imageText(p.logo),
-        mark: imageText(p.mark),
-        nav: p.nav.map((item) => `${item.label} | ${item.href}`).join('\n'),
-        sections: p.sections
-          .map((section) => `${section.id} | ${section.label} | ${section.visible}`)
-          .join('\n'),
-        heroHeading: p.hero.heading,
-        heroSubtitle: p.hero.subtitle,
-        heroPrimary: linkLine(p.hero.primaryCta),
-        heroSecondary: linkLine(p.hero.secondaryCta),
-        contactHeading: p.contact.heading,
-        contactIntro: p.contact.intro,
-        contactRows: rows.join('\n'),
-        creditNote: p.footer.creditNote,
-        footerCredit: p.footer.credit
-          .map((segment) => `${segment.text}${segment.href ? `| ${segment.href}` : ''}`)
-          .join('\n'),
-        metaTitle: p.meta.title,
-        metaDescription: p.meta.description,
-        ...ui,
-        worksCta: linkLine(ui.worksCta),
-      };
+      rows.footerCredit = p.footer.credit.map((part) => [part.text, part.href ?? '']);
+      break;
     }
-    case 'service':
-      return {
-        ...base,
-        icon: entity.payload.icon,
-        summary: entity.payload.summary,
-        bullets: entity.payload.bullets.join('\n'),
-        cta: linkLine(entity.payload.cta),
-      };
+    case 'service': {
+      const p = entity.payload;
+      text.icon = p.icon;
+      formatted('summary', p.summary);
+      rows.bullets = p.bullets.map((bullet) => [bullet]);
+      rows.cta = linkRow(p.cta);
+      break;
+    }
     case 'step':
-      return {
-        ...base,
-        description: entity.payload.description,
-        illustration: imageText(entity.payload.illustration),
-      };
+      formatted('description', entity.payload.description);
+      images.illustration = shownImage(entity.payload.illustration);
+      break;
     case 'work': {
       const p = entity.payload;
-      return {
-        ...base,
-        slug: p.slug,
-        featured: p.featured,
-        summary: p.summary,
-        description: p.description.join('\n'),
-        categories: p.categories.join(', '),
-        images: p.images.map(imageToLine).join('\n'),
-        video: p.video
-          ? `qdn | ${p.video.name} | ${p.video.identifier} | ${p.video.filename} | ${p.video.title}`
-          : '',
-        links: p.links.map((link) => `${link.label} | ${link.href}`).join('\n'),
-      };
+      text.slug = p.slug;
+      flags.featured = p.featured;
+      formatted('summary', p.summary);
+      formatted('description', p.description.join('\n'));
+      rows.categories = p.categories.map((item) => [item]);
+      rows.links = p.links.map((link) => [link.label, link.href]);
+      images.images = p.images.flatMap(shownImage);
+      video.video = p.video ?? null;
+      break;
     }
-    case 'price':
-      return {
-        ...base,
-        intro: entity.payload.intro,
-        lines: entity.payload.lines.map((line) => `${line.icon} | ${line.text}`).join('\n'),
-        cta: linkLine(entity.payload.cta),
-        note: entity.payload.note,
-      };
+    case 'price': {
+      const p = entity.payload;
+      formatted('intro', p.intro);
+      formatted('note', p.note);
+      rows.lines = p.lines.map((line) => [line.icon, line.text]);
+      rows.cta = linkRow(p.cta);
+      break;
+    }
     case 'article': {
       const p = entity.payload;
-      return {
-        ...base,
-        slug: p.slug,
-        summary: p.summary,
-        heroImage: imageText(p.heroImage),
-        body: p.blocks.map(blockToLine).join('\n'),
-        tags: p.tags.join(', '),
-      };
+      text.slug = p.slug;
+      formatted('summary', p.summary);
+      rich.body = entity.richText?.body ?? blocksToRich(p.blocks);
+      images.heroImage = shownImage(p.heroImage);
+      rows.tags = p.tags.map((item) => [item]);
+      break;
     }
   }
-}
-
-function inlineText(inline: Inline): string {
-  return inline.map((segment) => segment.text).join('');
-}
-
-function blockToLine(block: ArticleBlock): string {
-  switch (block.type) {
-    case 'heading':
-      return `## ${block.text}`;
-    case 'paragraph':
-      return block.text;
-    case 'bullets':
-      return block.items.map((item) => `- ${inlineText(item)}`).join('\n');
-    case 'note':
-      return `> ${block.text}`;
-  }
-}
-
-function parseBody(text: string): ArticleBlock[] {
-  const blocks: ArticleBlock[] = [];
-  for (const line of linesOf(text)) {
-    if (line.startsWith('## ')) {
-      blocks.push({ type: 'heading', text: line.slice(3).trim() });
-    } else if (line.startsWith('- ')) {
-      const item: Inline = [{ text: line.slice(2).trim() }];
-      const last = blocks[blocks.length - 1];
-      if (last !== undefined && last.type === 'bullets') {
-        blocks[blocks.length - 1] = { type: 'bullets', items: [...last.items, item] };
-      } else {
-        blocks.push({ type: 'bullets', items: [item] });
-      }
-    } else if (line.startsWith('> ')) {
-      blocks.push({ type: 'note', text: line.slice(2).trim() });
-    } else {
-      blocks.push({ type: 'paragraph', text: line });
-    }
-  }
-  return blocks;
+  return values;
 }
 
 /* ------------------------------------------------------------------------ */
-/* Form values -> candidate entity                                           */
+/* Values -> next revision                                                   */
 /* ------------------------------------------------------------------------ */
 
-function str(values: FormValues, name: string): string {
-  const value = values[name];
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-function bool(values: FormValues, name: string): boolean {
-  return values[name] === true || values[name] === 'on' || values[name] === 'true';
-}
-
-function parseColumns(text: string, errors: string[]): ContactColumn[] {
-  const columns: { title: string; rows: { label: string; value: string; href: string }[] }[] = [];
-  for (const line of linesOf(text)) {
-    const [title = '', label = '', value = '', href = ''] = parts(line);
-    if (title === '' || label === '' || value === '' || href === '') {
-      errors.push('Contact details: each row needs Column | Label | Value | href.');
-      continue;
-    }
-    if (!isAllowedHref(href)) {
-      errors.push(`Contact details: "${label}" href must start with # or qortal://.`);
-      continue;
-    }
-    let column = columns.find((item) => item.title === title);
-    if (column === undefined) {
-      column = { title, rows: [] };
-      columns.push(column);
-    }
-    column.rows.push({ label, value, href });
-  }
-  return columns;
-}
-
-function parseSections(text: string, errors: string[]): SiteEntity['payload']['sections'] {
-  const sections = linesOf(text).map((line) => {
-    const [id = '', label = '', shown = ''] = parts(line);
-    if (
-      !['hero', 'services', 'portfolio', 'how-it-works', 'pricing', 'contact'].includes(id) ||
-      label === '' ||
-      !['true', 'false'].includes(shown.toLowerCase())
-    ) {
-      errors.push(`Home sections: invalid row "${line}".`);
-    }
-    return { id, label, visible: shown.toLowerCase() === 'true' };
-  });
-  return sections as SiteEntity['payload']['sections'];
-}
-
-function parseInline(text: string, errors: string[]): Inline {
-  return text
-    .split(/\r?\n/)
-    .filter((line) => line !== '')
-    .map((line) => {
-      const separator = line.indexOf('|');
-      const body = separator < 0 ? line : line.slice(0, separator);
-      const href = separator < 0 ? '' : line.slice(separator + 1).trim();
-      if (body.trim() === '') errors.push('Footer credit: text is required.');
-      if (href !== '' && !isAllowedHref(href))
-        errors.push('Footer credit: href must start with # or qortal://.');
-      return href === '' ? { text: body } : { text: body, href };
-    });
-}
-
-function parsePriceLines(text: string, errors: string[]): PriceLine[] {
-  const result: PriceLine[] = [];
-  for (const line of linesOf(text)) {
-    const [icon = '', body = ''] = parts(line);
-    if (body === '') {
-      errors.push('Price points: each line needs icon | text.');
-      continue;
-    }
-    result.push({ icon, text: body });
+/** Complete rows of a field with checked addresses; empty rows are dropped. */
+function readRows(field: RowsField, values: FormValues, errors: FieldError[]): string[][] {
+  const result: string[][] = [];
+  const typed = (column: Column): boolean => column.kind === 'text' || column.kind === 'link';
+  for (const row of values.rows[field.name] ?? []) {
+    const entered = field.columns.some(
+      (column, index) => typed(column) && (row[index] ?? '').trim() !== '',
+    );
+    if (!entered && field.locked !== true) continue;
+    result.push(
+      field.columns.map((column, index) => {
+        const cell = row[index] ?? '';
+        if (cell.trim() === '') {
+          if (column.optional !== true) {
+            errors.push({
+              field: field.name,
+              message: `${field.label}: fill in "${column.label}".`,
+            });
+          }
+          return '';
+        }
+        if (column.kind !== 'link') return cell;
+        const link = checkLink(cell);
+        if (link.ok) return link.href;
+        errors.push({ field: field.name, message: `${field.label}: ${link.error}` });
+        return cell;
+      }),
+    );
   }
   return result;
 }
 
-function parseVideo(text: string, errors: string[]): VideoRef | undefined {
-  const value = text.trim();
-  if (value === '') return undefined;
-  const [kind = '', name = '', identifier = '', filename = '', title = ''] = parts(value);
-  if (kind !== 'qdn' || name === '' || identifier === '' || filename === '') {
-    errors.push('Video: use qdn | name | identifier | filename | title.');
-    return undefined;
-  }
-  return { name, identifier, filename, title: title || filename };
-}
-
-/**
- * Builds a candidate entity from the form. `base` supplies every field the form
- * does not show (order, state, hidden flag, identifiers, untouched payload parts).
- */
 export function fromValues(
   base: AnyEntity,
   values: FormValues,
   stamp: number,
   expectedRev: number | null,
 ): FormResult {
-  const errors: string[] = [];
-  const title = str(values, 'title');
-  if (title === '') errors.push('Title is required.');
+  const errors: FieldError[] = [];
+  const rows: Record<string, string[][]> = {};
+  const richText: Record<string, string> = { ...base.richText };
+  const text = (name: string): string => (values.text[name] ?? '').trim();
+  const plain = (name: string): string => richToLines(values.rich[name] ?? '').join('\n');
+  const title = text('title');
+  /** Every image needs a description; the title is the best guess. */
+  const named = (ref: ImageRef): ImageRef =>
+    ref.alt.trim() === '' ? { ...ref, alt: title || 'Image' } : ref;
+  const image = (name: string): ImageRef => named(values.images[name]?.[0] ?? NO_IMAGE);
+  const link = (name: string): LinkRef | undefined => links(name)[0];
+  const links = (name: string): LinkRef[] =>
+    (rows[name] ?? []).map(([label = '', href = '']) => ({ label: label.trim(), href }));
+  const list = (name: string): string[] =>
+    (values.rows[name] ?? []).map((row) => (row[0] ?? '').trim()).filter((item) => item !== '');
+
+  for (const field of fieldsOf(base.kind)) {
+    const { name, label } = field;
+    const before = errors.length;
+    let missing = false;
+    switch (field.type) {
+      case 'rows': {
+        const complete = readRows(field, values, errors);
+        rows[name] = complete;
+        missing = complete.length === 0;
+        break;
+      }
+      case 'rich':
+        richText[name] = values.rich[name] ?? '';
+        missing = plain(name) === '';
+        break;
+      case 'tags':
+        missing = list(name).length === 0;
+        break;
+      case 'text':
+      case 'textarea':
+      case 'slug':
+        missing = text(name) === '';
+        break;
+      default:
+        break;
+    }
+    if (errors.length > before) continue;
+    if (field.required === true && missing) {
+      errors.push({ field: name, message: `Please fill in “${label}”.` });
+    } else if (field.type === 'slug' && !isValidSlug(text(name))) {
+      errors.push({
+        field: name,
+        message: `${label}: use lowercase letters, digits and single dashes.`,
+      });
+    }
+  }
+  if (errors.length > 0) return { ok: false, errors };
 
   let payload: unknown;
   switch (base.kind) {
     case 'site': {
       const p = base.payload;
       const currentUi = siteUi(base);
-      const primary = parseLink(str(values, 'heroPrimary'), 'Hero button 1', errors);
-      const secondary = parseLink(str(values, 'heroSecondary'), 'Hero button 2', errors);
-      if (primary === null) errors.push('Hero button 1 is required.');
-      if (secondary === null) errors.push('Hero button 2 is required.');
-      const logo = parseImageOne(str(values, 'logo'), 'Main logo', errors, p.logo);
-      const mark = parseImageOne(str(values, 'mark'), 'Footer icon', errors, p.mark);
-      const worksCta = parseLink(str(values, 'worksCta'), 'Portfolio page button', errors);
+      const ui: Record<string, unknown> = { ...currentUi };
+      for (const [name] of UI_FIELDS) ui[name] = text(name);
+      ui.worksCta = link('worksCta') ?? currentUi.worksCta;
       payload = {
         ...p,
-        brand: { name: title, tagline: str(values, 'tagline'), since: str(values, 'since') },
-        logo: logo ?? p.logo,
-        mark: mark ?? p.mark,
-        nav: parseLinkLines(str(values, 'nav'), 'Navigation', errors),
-        sections: parseSections(str(values, 'sections'), errors),
+        brand: { ...p.brand, name: title, since: text('since') },
+        logo: image('logo'),
+        mark: image('mark'),
+        nav: links('nav'),
+        sections: readSections(rows.sections ?? []),
         hero: {
           ...p.hero,
-          heading: str(values, 'heroHeading'),
-          subtitle: str(values, 'heroSubtitle'),
-          primaryCta: primary ?? p.hero.primaryCta,
-          secondaryCta: secondary ?? p.hero.secondaryCta,
+          heading: text('heroHeading'),
+          subtitle: plain('heroSubtitle'),
+          primaryCta: link('heroPrimary'),
+          secondaryCta: link('heroSecondary'),
         },
         contact: {
           ...p.contact,
-          heading: str(values, 'contactHeading'),
-          intro: str(values, 'contactIntro'),
-          columns: parseColumns(str(values, 'contactRows'), errors),
+          heading: text('contactHeading'),
+          intro: plain('contactIntro'),
+          columns: readColumns(rows.contactRows ?? []),
         },
         footer: {
-          credit: parseInline(str(values, 'footerCredit'), errors),
-          creditNote: str(values, 'creditNote'),
+          credit: (rows.footerCredit ?? []).map(([part = '', href = '']) =>
+            href === '' ? { text: part } : { text: part, href },
+          ),
+          creditNote: text('creditNote'),
         },
-        meta: {
-          title: str(values, 'metaTitle'),
-          description: str(values, 'metaDescription'),
-        },
-        ui: {
-          ...currentUi,
-          articlesLabel: str(values, 'articlesLabel'),
-          homeLabel: str(values, 'homeLabel'),
-          portfolioLabel: str(values, 'portfolioLabel'),
-          portfolioIntro: str(values, 'portfolioIntro'),
-          portfolioEmpty: str(values, 'portfolioEmpty'),
-          viewAllProjects: str(values, 'viewAllProjects'),
-          viewProject: str(values, 'viewProject'),
-          worksHeading: str(values, 'worksHeading'),
-          worksDescription: str(values, 'worksDescription'),
-          worksNote: str(values, 'worksNote'),
-          worksCta: worksCta ?? currentUi.worksCta,
-          postsHeading: str(values, 'postsHeading'),
-          postsDescription: str(values, 'postsDescription'),
-          postsNote: str(values, 'postsNote'),
-          readMore: str(values, 'readMore'),
-          galleryHeading: str(values, 'galleryHeading'),
-          aboutProjectHeading: str(values, 'aboutProjectHeading'),
-          openProjectHeading: str(values, 'openProjectHeading'),
-          backToProjects: str(values, 'backToProjects'),
-          notFoundTitle: str(values, 'notFoundTitle'),
-          notFoundHeading: str(values, 'notFoundHeading'),
-          notFoundMessage: str(values, 'notFoundMessage'),
-          backHome: str(values, 'backHome'),
-        },
+        meta: { title: text('metaTitle'), description: text('metaDescription') },
+        ui,
       };
       break;
     }
     case 'service': {
-      const cta = str(values, 'cta');
+      const cta = link('cta');
       payload = {
-        summary: str(values, 'summary'),
-        bullets: linesOf(str(values, 'bullets')),
-        icon: str(values, 'icon'),
-        ...(cta === '' ? {} : { cta: parseLink(cta, 'Button', errors) ?? undefined }),
+        summary: plain('summary'),
+        bullets: list('bullets'),
+        icon: text('icon'),
+        ...(cta === undefined ? {} : { cta }),
       };
       break;
     }
-    case 'step': {
-      const illustration = parseImageOne(
-        str(values, 'illustration'),
-        'Illustration',
-        errors,
-        base.payload.illustration,
-      );
-      payload = {
-        description: str(values, 'description'),
-        illustration: illustration ?? base.payload.illustration,
-      };
+    case 'step':
+      payload = { description: plain('description'), illustration: image('illustration') };
       break;
-    }
     case 'work': {
-      const slug = str(values, 'slug');
-      if (!isValidSlug(slug))
-        errors.push('Address (slug): use lowercase letters, digits and dashes.');
-      const images = parseImages(str(values, 'images'), 'Images', errors, base.payload.images);
-      const links = parseLinkLines(str(values, 'links'), 'Qortal links', errors);
-      if (links.length === 0) errors.push('Add at least one Qortal link.');
-      const video = parseVideo(str(values, 'video'), errors);
+      const video = values.video.video ?? null;
       payload = {
-        slug,
-        summary: str(values, 'summary'),
-        description: linesOf(str(values, 'description')),
-        categories: commaList(str(values, 'categories')),
-        images,
-        ...(video === undefined ? {} : { video }),
-        links,
-        featured: bool(values, 'featured'),
+        slug: text('slug'),
+        summary: plain('summary'),
+        description: richToLines(values.rich.description ?? ''),
+        categories: list('categories'),
+        images: (values.images.images ?? []).map(named),
+        ...(video === null
+          ? {}
+          : { video: video.title.trim() === '' ? { ...video, title } : video }),
+        links: links('links'),
+        featured: values.flags.featured === true,
       };
       break;
     }
-    case 'price': {
-      const cta = parseLink(str(values, 'cta'), 'Button', errors);
-      if (cta === null) errors.push('Button is required.');
+    case 'price':
       payload = {
-        intro: str(values, 'intro'),
-        lines: parsePriceLines(str(values, 'lines'), errors),
-        cta: cta ?? base.payload.cta,
-        note: str(values, 'note'),
+        intro: plain('intro'),
+        lines: (rows.lines ?? []).map(([icon = '', body = '']) => ({
+          icon: icon.trim(),
+          text: body.trim(),
+        })),
+        cta: link('cta'),
+        note: plain('note'),
       };
       break;
-    }
-    case 'article': {
-      const slug = str(values, 'slug');
-      if (!isValidSlug(slug))
-        errors.push('Address (slug): use lowercase letters, digits and dashes.');
-      const heroImage = parseImageOne(
-        str(values, 'heroImage'),
-        'Cover image',
-        errors,
-        base.payload.heroImage,
-      );
+    case 'article':
       payload = {
-        slug,
-        summary: str(values, 'summary'),
-        heroImage: heroImage ?? base.payload.heroImage,
-        blocks: parseBody(str(values, 'body')),
-        tags: commaList(str(values, 'tags')),
+        slug: text('slug'),
+        summary: plain('summary'),
+        heroImage: image('heroImage'),
+        blocks: richToBlocks(values.rich.body ?? ''),
+        tags: list('tags'),
       };
       break;
-    }
   }
 
-  if (errors.length > 0) return { ok: false, errors };
-
-  const candidate = {
+  const entity = {
     ...base,
     rev: (expectedRev ?? 0) + 1,
     updatedAt: stamp,
     title,
     payload,
+    richText,
   } as AnyEntity;
-  return { ok: true, entity: candidate };
+  return { ok: true, entity };
 }
 
-export type { SiteEntity, ArticleEntity, WorkEntity };
+function readSections(rows: readonly string[][]): SiteEntity['payload']['sections'] {
+  return SECTION_IDS.map((id) => {
+    const row = rows.find((item) => item[0] === id);
+    return { id, label: (row?.[1] ?? id).trim(), visible: row?.[2] === 'true' };
+  });
+}
+
+function readColumns(rows: readonly string[][]): ContactColumn[] {
+  const columns = new Map<string, { label: string; value: string; href: string }[]>();
+  for (const [group = '', label = '', value = '', href = ''] of rows) {
+    const key = group.trim();
+    const column = columns.get(key) ?? [];
+    column.push({ label: label.trim(), value: value.trim(), href });
+    columns.set(key, column);
+  }
+  return [...columns].map(([title, items]) => ({ title, rows: items }));
+}

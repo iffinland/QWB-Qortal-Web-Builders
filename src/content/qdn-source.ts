@@ -2,70 +2,73 @@
  * QDN-backed content source.
  *
  * Reads the published `JSON` resources of the publishing name whose identifiers
- * start with `qwb_` (public, no authentication), validates each one, and builds
- * the bundle. Failures degrade in a controlled way:
- *  - a single invalid entity is skipped and reported in `diagnostics` (`partial`);
- *  - a missing site singleton, an unreachable node, or a bundle-level conflict
- *    falls back to the built-in seed (`origin: 'seed'`, `partial`), with the reason.
+ * start with `qwb_` (public, no authentication), validates each one and lays them
+ * over the built-in content. Degradation is controlled:
+ *  - built-in entries that were never published stay as they are;
+ *  - a published entry that the node cannot deliver yet is left out and listed in
+ *    `unreadIds`, because its built-in version may be deleted or outdated;
+ *  - an entry in an unknown or old format is skipped with a diagnostic. A visitor
+ *    can do nothing about it, so it does not count as a loading problem.
  * The views never see an unvalidated entity.
  */
 
 import type { QdnReader } from '../qortal/adapter';
 import type { ContentLoadResult, ContentSource } from './repository';
 import { publicBundle, sortBundle } from './repository';
-import type { AnyEntity, ContentBundle, SiteEntity } from './schema';
-import { SCHEMA_VERSION, validateBundle, validateEntity } from './schema';
+import type { AnyEntity, SiteEntity } from './schema';
+import { SITE_IDENTIFIER, validateEntity } from './schema';
 
 export interface QdnSourceOptions {
   readonly reader: QdnReader;
   readonly name: string;
   readonly prefix: string;
   readonly limit: number;
-  /** Used whenever the published content cannot be read as a whole. */
+  /** The built-in content that published entries are laid over. */
   readonly fallback: ContentSource;
-  /** Concurrent payload fetches per batch. */
-  readonly batchSize?: number;
+  /** Payload reads that run at the same time. */
+  readonly concurrency?: number;
+  /** After this time the page is shown with what has arrived. */
+  readonly deadlineMs?: number;
 }
 
-const SITE_IDENTIFIER = 'qwb_site_v1';
+const UNREAD = Symbol('unread');
 
 export function createQdnSource(options: QdnSourceOptions): ContentSource {
-  const batchSize = Math.max(1, options.batchSize ?? 6);
+  const concurrency = Math.max(1, options.concurrency ?? 8);
+  const deadlineMs = options.deadlineMs ?? 10_000;
 
-  const fallbackWith = async (
-    reason: string[],
-    published: readonly AnyEntity[] = [],
-  ): Promise<ContentLoadResult> => {
-    const seed = await options.fallback.load();
-    const replace = <E extends AnyEntity>(base: readonly E[], kind: E['kind']): E[] => {
-      const remote = published.filter((entity) => entity.kind === kind) as E[];
-      const byId = new Map(base.map((entity) => [entity.id, entity]));
-      remote.forEach((entity) => byId.set(entity.id, entity));
-      return [...byId.values()];
+  /** Reads every identifier; one that fails or is too late becomes `UNREAD`. */
+  const readAll = async (identifiers: readonly string[]): Promise<Map<string, unknown>> => {
+    const values = new Map<string, unknown>(identifiers.map((id) => [id, UNREAD]));
+    const queue = [...identifiers];
+    let closed = false;
+    const worker = async (): Promise<void> => {
+      for (let id = queue.shift(); id !== undefined && !closed; id = queue.shift()) {
+        try {
+          const value = await options.reader.fetchJson(options.name, id);
+          // The search listed it, so "not found" means "not on this node yet".
+          if (!closed && value !== null) values.set(id, value);
+        } catch {
+          // Stays unread; the app tries again later.
+        }
+      }
     };
-    const remoteSite = published.find((entity): entity is SiteEntity => entity.kind === 'site');
-    const merged: ContentBundle = sortBundle({
-      site: remoteSite ?? seed.raw.site,
-      services: replace(seed.raw.services, 'service'),
-      steps: replace(seed.raw.steps, 'step'),
-      works: replace(seed.raw.works, 'work'),
-      prices: replace(seed.raw.prices, 'price'),
-      articles: replace(seed.raw.articles, 'article'),
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, deadlineMs);
     });
-    return {
-      ...seed,
-      status: 'partial',
-      raw: merged,
-      bundle: publicBundle(merged),
-      diagnostics: [...reason, ...seed.diagnostics],
-      publishedIds: published.map((entity) => entity.id),
-    };
+    await Promise.race([Promise.all(Array.from({ length: concurrency }, worker)), deadline]);
+    closed = true;
+    clearTimeout(timer);
+    return values;
   };
 
   return {
     id: 'qdn',
     describe: `published JSON resources under "${options.name}"`,
-    async load() {
+    async load(): Promise<ContentLoadResult> {
+      const seed = await options.fallback.load();
+
       let identifiers: readonly string[];
       try {
         identifiers = await options.reader.searchIdentifiers({
@@ -75,85 +78,73 @@ export function createQdnSource(options: QdnSourceOptions): ContentSource {
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : 'unknown error';
-        return fallbackWith([`QDN is unavailable (${message}); showing built-in content.`]);
+        return {
+          ...seed,
+          status: 'partial',
+          diagnostics: [
+            `QDN is unavailable (${message}); showing built-in content.`,
+            ...seed.diagnostics,
+          ],
+        };
       }
 
       const diagnostics: string[] = [];
-      const entities: AnyEntity[] = [];
-      for (let start = 0; start < identifiers.length; start += batchSize) {
-        const batch = identifiers.slice(start, start + batchSize);
-        const settled = await Promise.allSettled(
-          batch.map((identifier) => options.reader.fetchJson(options.name, identifier)),
-        );
-        settled.forEach((result, index) => {
-          const identifier = batch[index] ?? '';
-          if (result.status === 'rejected') {
-            diagnostics.push(`${identifier}: could not be read`);
-            return;
-          }
-          if (result.value === null) {
-            diagnostics.push(`${identifier}: no longer published`);
-            return;
-          }
-          const validation = validateEntity(result.value, identifier);
-          if (!validation.ok) {
-            diagnostics.push(...validation.errors.map((error) => `skipped: ${error}`));
-            return;
-          }
-          if (validation.value.id !== identifier) {
-            diagnostics.push(`${identifier}: payload id does not match its identifier; skipped`);
-            return;
-          }
-          entities.push(validation.value);
-        });
+      const unreadIds: string[] = [];
+      const published: AnyEntity[] = [];
+      for (const [identifier, value] of await readAll(identifiers)) {
+        if (value === UNREAD) {
+          unreadIds.push(identifier);
+          diagnostics.push(`${identifier}: could not be read yet`);
+          continue;
+        }
+        const validation = validateEntity(value, identifier);
+        if (!validation.ok) {
+          diagnostics.push(...validation.errors.map((error) => `skipped: ${error}`));
+        } else if (validation.value.id !== identifier) {
+          diagnostics.push(`${identifier}: payload id does not match its identifier; skipped`);
+        } else {
+          published.push(validation.value);
+        }
       }
 
-      const site = entities.find(
+      const listed = new Set(identifiers);
+      const usedSlugs = new Set<string>();
+      const merge = <E extends AnyEntity>(base: readonly E[], kind: E['kind']): E[] => {
+        const own = (published.filter((entity) => entity.kind === kind) as E[]).sort(
+          (a, b) => a.createdAt - b.createdAt,
+        );
+        return [...own, ...base.filter((entity) => !listed.has(entity.id))].filter((entity) => {
+          if (entity.state !== 'active' || !('slug' in entity.payload)) return true;
+          const key = `${kind}/${entity.payload.slug}`;
+          if (usedSlugs.has(key)) {
+            diagnostics.push(`${entity.id}: the address "${key}" is already in use; skipped`);
+            return false;
+          }
+          usedSlugs.add(key);
+          return true;
+        });
+      };
+
+      const site = published.find(
         (entity): entity is SiteEntity => entity.kind === 'site' && entity.id === SITE_IDENTIFIER,
       );
-      if (site === undefined) {
-        return fallbackWith(
-          [...diagnostics, 'the site entity is not published yet; showing built-in content.'],
-          entities,
-        );
-      }
-
-      const seed = await options.fallback.load();
-      const combined = <E extends AnyEntity>(base: readonly E[], kind: E['kind']): E[] => [
-        ...base.filter((entity) => !identifiers.includes(entity.id)),
-        ...(entities.filter((entity) => entity.kind === kind) as E[]),
-      ];
-      const candidate = {
-        site,
-        services: combined(seed.raw.services, 'service'),
-        steps: combined(seed.raw.steps, 'step'),
-        works: combined(seed.raw.works, 'work'),
-        prices: combined(seed.raw.prices, 'price'),
-        articles: combined(seed.raw.articles, 'article'),
-      };
-      const bundleValidation = validateBundle(candidate);
-      if (!bundleValidation.ok) {
-        return fallbackWith(
-          [
-            ...diagnostics,
-            ...bundleValidation.errors.map((error) => `bundle: ${error}`),
-            'the published content is inconsistent; showing built-in content.',
-          ],
-          entities,
-        );
-      }
-
-      const bundle: ContentBundle = bundleValidation.value;
-      const schemaSkew = entities.filter((entity) => entity.schema !== SCHEMA_VERSION).length;
-      if (schemaSkew > 0) diagnostics.push(`${schemaSkew} entity(ies) use another schema version`);
+      const raw = sortBundle({
+        site: site ?? seed.raw.site,
+        services: merge(seed.raw.services, 'service'),
+        steps: merge(seed.raw.steps, 'step'),
+        works: merge(seed.raw.works, 'work'),
+        prices: merge(seed.raw.prices, 'price'),
+        articles: merge(seed.raw.articles, 'article'),
+      });
 
       return {
-        status: diagnostics.length > 0 ? 'partial' : 'ready',
+        status: unreadIds.length > 0 ? 'partial' : 'ready',
         origin: 'qdn',
-        bundle: publicBundle(bundle),
-        raw: sortBundle(bundle),
+        bundle: publicBundle(raw),
+        raw,
         diagnostics,
-        publishedIds: entities.map((entity) => entity.id),
+        publishedIds: published.map((entity) => entity.id),
+        unreadIds,
       };
     },
   };

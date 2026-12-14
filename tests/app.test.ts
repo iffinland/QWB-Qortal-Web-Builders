@@ -25,6 +25,8 @@ const app = (): HTMLElement => {
 /** jsdom has no layout: record which element each scroll targets, by id. */
 const scrolledTo: string[] = [];
 
+const request = vi.fn(() => Promise.reject(new Error('declined')));
+
 describe('booted application (jsdom)', () => {
   beforeAll(async () => {
     window.history.replaceState(null, '', '/render/WEBSITE/Qortal%20Web%20Builders/');
@@ -39,6 +41,7 @@ describe('booted application (jsdom)', () => {
       'fetch',
       vi.fn(() => Promise.resolve(new Response('', { status: 404 }))),
     );
+    vi.stubGlobal('qortalRequest', request);
     await import('../src/main');
     await waitFor(() => app().querySelector('#hero') !== null);
   });
@@ -53,17 +56,23 @@ describe('booted application (jsdom)', () => {
     expect(app().querySelector('.nav-tabs')).toBeNull();
   });
 
-  it('shows the built-in content notice when QDN cannot be read', () => {
-    expect(app().querySelector('.content-notice')?.textContent).toContain('built-in version');
+  it('says that content is still arriving when the node does not answer', () => {
+    expect(app().querySelector('.content-notice')?.textContent).toContain('still arriving');
+  });
+
+  it('renders for a visitor without asking for an account', () => {
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('resolves the legacy #section_3 anchor and scrolls to the pricing section', () => {
     expect(scrolledTo).toContain('pricing');
   });
 
-  it('gives visitors no owner tools', () => {
-    expect(app().querySelector('#owner-console')).toBeNull();
-    expect(app().querySelector('.owner-section-edit')).toBeNull();
+  it('gives visitors no owner tools, also after a declined login', async () => {
+    expect(app().querySelector('[data-action="edit"]')).toBeNull();
+    app().querySelector<HTMLButtonElement>('[data-owner="login"]')!.click();
+    await waitFor(() => app().textContent?.includes('declined') === true);
+    expect(request).toHaveBeenCalledWith({ action: 'GET_USER_ACCOUNT' });
     expect(app().querySelector('[data-action="edit"]')).toBeNull();
   });
 

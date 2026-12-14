@@ -2,8 +2,6 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <!-- Phase 1 fix: the published site shipped no viewport meta, so phones rendered the
-         980px desktop layout zoomed out and the authored breakpoints never engaged. -->
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
@@ -23,7 +21,15 @@
   </head>
   <body id="top">
     <a class="skip-link" href="#main-content">Skip to content</a>
-    <div id="app"></div>
+    <div id="app">
+      <!-- Shown until the content has arrived; src/main.ts replaces it. -->
+      <div class="boot-screen">
+        <p class="boot-title">Qortal Web Builders</p>
+        <div class="boot-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+        <p role="status">Loading from Qortal…</p>
+      </div>
+      <noscript><p>This site needs JavaScript.</p></noscript>
+    </div>
     <button id="to-top" class="to-top" type="button" aria-label="Scroll back to top" hidden>
       <span aria-hidden="true">&#8593;</span>
     </button>

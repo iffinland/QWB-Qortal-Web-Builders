@@ -29,6 +29,8 @@ export interface ContentLoadResult {
   readonly diagnostics: readonly string[];
   /** Entity identifiers confirmed to exist remotely (empty for pure seed content). */
   readonly publishedIds: readonly string[];
+  /** Published entries that the node could not deliver yet. */
+  readonly unreadIds: readonly string[];
 }
 
 export interface ContentSource {
@@ -95,6 +97,7 @@ export function createSeedSource(): ContentSource {
           raw: sortBundle(seedBundle),
           diagnostics: validation.errors,
           publishedIds: [],
+          unreadIds: [],
         });
       }
       return Promise.resolve({
@@ -104,6 +107,7 @@ export function createSeedSource(): ContentSource {
         raw: sortBundle(validation.value),
         diagnostics: [],
         publishedIds: [],
+        unreadIds: [],
       });
     },
   };
@@ -118,7 +122,7 @@ export function findWorkBySlug(bundle: ContentBundle, slug: string): WorkEntity 
 }
 
 /** Homepage portfolio: at most this many projects. */
-export const FEATURED_WORK_LIMIT = 6;
+export const FEATURED_WORK_LIMIT = 9;
 
 /** When nothing is flagged as featured, the first projects in display order are used. */
 export const FALLBACK_WORK_COUNT = 3;

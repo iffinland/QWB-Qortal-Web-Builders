@@ -1,6 +1,6 @@
 # Asset inventory and attribution
 
-Updated 2026-11-20 from files in this repository. [GitHub `main`](https://github.com/iffinland/QWB-Qortal-Web-Builders/tree/main)
+Updated 2026-12-14 from files in this repository. [GitHub `main`](https://github.com/iffinland/QWB-Qortal-Web-Builders/tree/main)
 is the authoritative source. This inventory does not depend on a separate local
 copy, an external manifest or an unavailable comparison directory. Checksums
 identify current repository bytes; they are not proof of authorship or licensing.

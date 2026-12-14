@@ -1,16 +1,15 @@
 import type { ContentBundle, VideoRef, WorkEntity } from '../content/schema';
 import { videoUrl } from '../content/media';
-import { escapeHtml } from '../ui/html';
-import { richContent } from '../owner/rich-text';
+import { escapeHtml, hrefAttributes } from '../ui/html';
+import { richContent } from '../ui/rich-text';
 import { qdnAttributes } from '../ui/qdn-media';
 import { renderImage } from '../ui/image';
 import type { View } from './types';
 import { siteUi } from '../content/site-ui';
 
 /**
- * Project page (`#/work/<slug>`): breadcrumb, title and categories, the gallery of
- * every image, the optional video, the long-form description, and the direct
- * Qortal links. Headings are ordered (h1 title, h2 sections) and every image and
+ * Project page (`#/work/<slug>`): breadcrumb, title and categories, the long
+ * description, the gallery with the optional video, and the links to the project. Headings are ordered (h1 title, h2 sections) and every image and
  * the video carry an accessible name.
  */
 export function createWorkView(content: ContentBundle, work: WorkEntity): View {
@@ -30,6 +29,17 @@ export function createWorkView(content: ContentBundle, work: WorkEntity): View {
     .join('\n');
 
   const videoBlock = video === undefined ? '' : renderVideo(video);
+  const media =
+    images.length === 0 && video === undefined
+      ? ''
+      : `
+                <section class="mt-5" aria-labelledby="work-gallery-heading">
+                  <h2 id="work-gallery-heading" class="section-heading">${escapeHtml(ui.galleryHeading)}</h2>
+                  <div class="work-gallery">
+${gallery}
+${videoBlock}
+                  </div>
+                </section>`;
 
   const paragraphs =
     work.richText?.description !== undefined
@@ -39,7 +49,7 @@ export function createWorkView(content: ContentBundle, work: WorkEntity): View {
   const linkButtons = links
     .map(
       (link) =>
-        `                <a class="btn custom-btn work-link" href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a>`,
+        `                <a class="btn custom-btn work-link" ${hrefAttributes(link.href)}>${escapeHtml(link.label)}</a>`,
     )
     .join('\n');
 
@@ -63,21 +73,16 @@ ${categoryItems}
             <div class="site-header-note rich-content">${richContent(work, 'summary', summary)}</div>
           </div>
         </header>
-        <section class="work-detail section-padding" aria-labelledby="work-gallery-heading">
+        <section class="work-detail section-padding" aria-labelledby="work-about-heading">
           <div class="container">
             <div class="row">
               <div class="col-lg-8 col-12 mb-5 mb-lg-0">
-                <h2 id="work-gallery-heading" class="section-heading">${escapeHtml(ui.galleryHeading)}</h2>
-                <div class="work-gallery">
-${gallery}
-${videoBlock}
-                </div>
+                <h2 id="work-about-heading" class="section-heading">${escapeHtml(ui.aboutProjectHeading)}</h2>
+                <div class="rich-content">${paragraphs}</div>${media}
               </div>
-              <aside class="col-lg-4 col-12" aria-labelledby="work-about-heading">
-                <div class="custom-block bg-white shadow-lg work-about">
-                  <h2 id="work-about-heading" class="section-heading">${escapeHtml(ui.aboutProjectHeading)}</h2>
-${paragraphs}
-                  <h2 class="section-heading mt-4">${escapeHtml(ui.openProjectHeading)}</h2>
+              <aside class="col-lg-4 col-12" aria-labelledby="work-links-heading">
+                <div class="custom-block bg-white shadow-lg work-links">
+                  <h2 id="work-links-heading" class="section-heading">${escapeHtml(ui.openProjectHeading)}</h2>
 ${linkButtons}
                 </div>
               </aside>

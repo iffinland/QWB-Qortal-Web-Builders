@@ -1,5 +1,5 @@
 import type { SiteEntity } from '../content/schema';
-import { escapeHtml, renderInline } from '../ui/html';
+import { escapeHtml, hrefAttributes, renderInline } from '../ui/html';
 import { renderImage } from '../ui/image';
 import { siteUi } from '../content/site-ui';
 
@@ -7,10 +7,11 @@ import { siteUi } from '../content/site-ui';
 export function renderFooter(site: SiteEntity): string {
   const { brand, footer, nav } = site.payload;
 
-  const links = [...nav, { label: siteUi(site).articlesLabel, href: '#/posts' }]
+  const articles = { label: siteUi(site).articlesLabel, href: '#/posts' };
+  const links = (nav.some((item) => item.href === articles.href) ? nav : [...nav, articles])
     .map(
       (item) =>
-        `              <li><a class="site-footer-link" href="${escapeHtml(item.href)}">${escapeHtml(item.label)}</a></li>`,
+        `              <li><a class="site-footer-link" ${hrefAttributes(item.href)}>${escapeHtml(item.label)}</a></li>`,
     )
     .join('\n');
 

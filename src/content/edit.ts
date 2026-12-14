@@ -56,22 +56,20 @@ export function tombstone<E extends AnyEntity>(entity: E, now: number): E {
 }
 
 /**
- * Reorder with sparse order values: swaps the `order` of the entity with its
- * neighbour in the direction given. Returns the two revised entities, or null
- * when the move is not possible (already first or last).
+ * The `order` value that moves one entity a step within the list the owner sees.
+ * Only the moved entity is republished: it goes halfway between its new
+ * neighbours. Returns null when it is already first or last.
  */
-export function swapOrder<E extends AnyEntity>(
-  entities: readonly E[],
-  index: number,
+export function movedOrder(
+  shown: readonly AnyEntity[],
+  id: string,
   direction: 'up' | 'down',
-  now: number,
-): readonly [E, E] | null {
-  const neighbourIndex = direction === 'up' ? index - 1 : index + 1;
-  const current = entities[index];
-  const neighbour = entities[neighbourIndex];
-  if (current === undefined || neighbour === undefined) return null;
-  return [
-    nextRevision(current, now, { order: neighbour.order }),
-    nextRevision(neighbour, now, { order: current.order }),
-  ];
+): number | null {
+  const index = shown.findIndex((entity) => entity.id === id);
+  const step = direction === 'up' ? -1 : 1;
+  const near = shown[index + step];
+  if (index < 0 || near === undefined) return null;
+  const far = shown[index + 2 * step];
+  if (far === undefined || far.order === near.order) return near.order + step;
+  return (near.order + far.order) / 2;
 }

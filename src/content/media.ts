@@ -7,36 +7,33 @@
  * resolve against the frame's base and return the app shell instead of the file.
  */
 
+import { bundledAssetUrl } from './bundled-assets';
 import type { ImageRef, VideoRef } from './schema';
 
 export function isQdnAbsolutePath(href: string): boolean {
   return href.startsWith('/arbitrary/');
 }
 
-export function qdnFileUrl(
-  service: string,
-  name: string,
-  identifier: string,
-  filename: string,
-): string {
-  void filename; // Kept in stored references as display metadata for compatibility.
-  // IMAGE/VIDEO/THUMBNAIL publishes are raw single-file resources, not archives.
-  // The selected device filename is metadata, not a path inside the resource.
+/**
+ * IMAGE, VIDEO and THUMBNAIL publishes are raw single-file resources. The stored
+ * device file name is display metadata, not a path inside the resource.
+ */
+export function qdnFileUrl(service: string, name: string, identifier: string): string {
   return `/arbitrary/${service}/${encodeURIComponent(name)}/${encodeURIComponent(identifier)}`;
 }
 
 export function qdnMediaUrl(ref: Extract<ImageRef, { source: 'qdn' }>): string {
-  return qdnFileUrl(ref.service, ref.name, ref.identifier, ref.filename);
+  return qdnFileUrl(ref.service, ref.name, ref.identifier);
 }
 
 export function videoUrl(ref: VideoRef): string {
-  return qdnFileUrl('VIDEO', ref.name, ref.identifier, ref.filename);
+  return qdnFileUrl('VIDEO', ref.name, ref.identifier);
 }
 
 export function resolveImageUrl(ref: ImageRef, placeholderFor: (label: string) => string): string {
   switch (ref.source) {
     case 'bundled':
-      return ref.src;
+      return bundledAssetUrl(ref.src);
     case 'qdn':
       return qdnMediaUrl(ref);
     case 'placeholder':

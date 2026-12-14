@@ -32,7 +32,7 @@ export function renderPortfolio(
           <div class="container">
             <h2 id="portfolio-heading" class="section-title">${escapeHtml(heading)}</h2>
             <p class="section-intro">${escapeHtml(ui.portfolioIntro)}</p>
-            <div class="row">
+            <div class="row justify-content-center">
 ${cards}
             </div>${allLink}
           </div>

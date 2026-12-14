@@ -1,10 +1,10 @@
 import type { SiteEntity } from '../content/schema';
-import { escapeHtml } from '../ui/html';
-import { richContent } from '../owner/rich-text';
+import { escapeHtml, hrefAttributes } from '../ui/html';
+import { richContent } from '../ui/rich-text';
 
 /**
- * Contact: owner-editable intro and contact columns. Values are Qortal deep
- * links (Q-Mail, the group), so they open inside the Qortal host.
+ * Contact: owner-editable intro and contact columns. Qortal links open
+ * inside the Qortal host; web addresses are copied (ui/external-links.ts).
  */
 export function renderContact(site: SiteEntity): string {
   const { contact } = site.payload;
@@ -15,7 +15,7 @@ export function renderContact(site: SiteEntity): string {
         .map(
           (row) => `                    <p class="d-flex align-items-center mb-1">
                       <span class="me-2">${escapeHtml(row.label)}:</span>
-                      <a class="site-footer-link" href="${escapeHtml(row.href)}">${escapeHtml(row.value)}</a>
+                      <a class="site-footer-link" ${hrefAttributes(row.href)}>${escapeHtml(row.value)}</a>
                     </p>`,
         )
         .join('\n');

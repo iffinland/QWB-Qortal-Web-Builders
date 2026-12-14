@@ -1,13 +1,12 @@
 import type { ArticleBlock } from '../content/schema';
-import { escapeHtml, renderInline } from '../ui/html';
+import { escapeHtml, hrefAttributes, renderInline } from '../ui/html';
 
 /**
  * Article body renderer.
  *
  * Blocks carry plain text plus explicit inline link runs, so nothing is ever
  * injected as HTML: the text is escaped and only safe-scheme hrefs become
- * links. Phase 3 adds sanitised rich text on top of this renderer rather than
- * replacing it.
+ * links. An article saved with the editor shows its formatted body instead.
  */
 export function renderArticleBody(blocks: readonly ArticleBlock[]): string {
   return blocks.map((block) => renderBlock(block)).join('\n');
@@ -29,7 +28,7 @@ function renderBlock(block: ArticleBlock): string {
       const action =
         block.action === undefined
           ? ''
-          : `\n              <a class="article-note-action" href="${escapeHtml(block.action.href)}">${escapeHtml(block.action.label)}</a>`;
+          : `\n              <a class="article-note-action" ${hrefAttributes(block.action.href)}>${escapeHtml(block.action.label)}</a>`;
       return `            <div class="article-note">
               <p class="mb-0">${escapeHtml(block.text)}</p>${action}
             </div>`;

@@ -12,7 +12,6 @@ import { createNotFoundView } from '../src/views/not-found';
 import { renderNavbar } from '../src/views/navbar';
 import { renderFooter } from '../src/views/footer';
 import { renderPricing } from '../src/views/pricing';
-import { renderOwnerConsole } from '../src/owner/console';
 
 async function loadContent(): Promise<ContentBundle> {
   const result = await createSeedSource().load();
@@ -29,11 +28,14 @@ describe('inline rendering', () => {
       { text: 'Contact via ' },
       { text: 'Q-Mail', href: 'qortal://APP/Q-Mail/to/Qortal20Web%20Builders' },
       { text: ' or ' },
-      { text: 'a dead link', href: 'https://qortal.org' },
+      { text: 'the web', href: 'https://qortal.org' },
+      { text: ' or ' },
+      { text: 'nothing', href: 'javascript:alert(1)' },
       { text: ' <script>' },
     ]);
     expect(html).toContain('<a href="qortal://APP/Q-Mail/to/Qortal20Web%20Builders">Q-Mail</a>');
-    expect(html).not.toContain('<a href="https://');
+    expect(html).toContain('<a href="https://qortal.org" title="Web address: click to copy it">');
+    expect(html).not.toContain('javascript:');
     expect(html).toContain('&lt;script&gt;');
   });
 
@@ -66,10 +68,11 @@ describe('one-page home', () => {
     expect(html).not.toContain('QWBT-1');
   });
 
-  it('shows exactly the two services with their names', async () => {
+  it('shows the three services with their names', async () => {
     const html = createHomeView(await loadContent()).html;
     expect(html).toContain('Custom Websites');
     expect(html).toContain('Custom Qortal Apps');
+    expect(html).toContain('WordPress to Qortal');
   });
 
   it('hides a section the owner switched off', async () => {
@@ -104,6 +107,7 @@ describe('pricing and quotes', () => {
   it('states that pricing is per project and contains no figures', async () => {
     const content = await loadContent();
     const html = renderPricing(content.prices, 'Pricing & Quotes');
+    expect(html.match(/price-card/g)).toHaveLength(3);
     expect(html).toContain('Pricing &amp; Quotes');
     expect(html).toContain('Request a free quote');
     expect(html).not.toMatch(/\d+\s*(QORT|EUR|USD|€|\$)/i);
@@ -169,21 +173,5 @@ describe('not-found and navbar', () => {
     const footer = renderFooter(content.site);
     expect(footer).toContain('href="#pricing"');
     expect(footer).toContain('href="#/posts"');
-  });
-});
-
-describe('owner console markup', () => {
-  it('lists every collection with its edit controls and the hidden badge', async () => {
-    const content = await loadContent();
-    const raw = { ...content, works: [{ ...seedBundle.works[0]!, hidden: true }] };
-    const html = renderOwnerConsole(raw, {
-      status: 'owner',
-      name: 'owner-name',
-      address: 'QTESTADDRESS',
-    });
-    expect(html).toContain('Owner tools');
-    expect(html).toContain('data-action="toggle-hidden"');
-    expect(html).toContain('hidden from visitors');
-    expect(html).toContain('Portfolio projects');
   });
 });

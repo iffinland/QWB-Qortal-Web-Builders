@@ -1,6 +1,6 @@
 import type { ArticleEntity, ContentBundle } from '../content/schema';
 import { escapeHtml } from '../ui/html';
-import { richContent } from '../owner/rich-text';
+import { richContent } from '../ui/rich-text';
 import { renderPageHeader } from './page-header';
 import { renderArticleBody } from './article-body';
 import type { View } from './types';

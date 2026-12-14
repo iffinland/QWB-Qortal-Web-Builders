@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createQdnSource } from '../src/content/qdn-source';
 import { createSeedSource } from '../src/content/repository';
 import { seedBundle } from '../src/content/seed';
-import { memoryReader, publishedStore, allSeedEntities } from './helpers';
+import { memoryReader, publishedStore } from './helpers';
 
 const options = (reader: ReturnType<typeof memoryReader>) => ({
   reader,
@@ -40,34 +40,37 @@ describe('QDN content source', () => {
     expect(result.bundle.works.length).toBeGreaterThan(0);
   });
 
-  it('falls back when the site singleton has not been published yet', async () => {
-    const store = publishedStore(allSeedEntities().filter((entity) => entity.kind !== 'site'));
-    const result = await createQdnSource(options(memoryReader(store))).load();
-    expect(result.origin).toBe('seed');
-    expect(result.diagnostics.join(' ')).toContain('site entity is not published');
-    expect(result.publishedIds).toHaveLength(allSeedEntities().length - 1);
+  it('uses the built-in site text, without a warning, until the owner publishes one', async () => {
+    const service = { ...seedBundle.services[0]!, rev: 2, title: 'Published service title' };
+    const result = await createQdnSource(options(memoryReader(publishedStore([service])))).load();
+    expect(result).toMatchObject({ status: 'ready', origin: 'qdn', publishedIds: [service.id] });
+    expect(result.raw.site).toEqual(seedBundle.site);
+    expect(result.raw.services.find((item) => item.id === service.id)?.title).toBe(service.title);
   });
 
-  it('merges an already-published edit into seed content before the site singleton exists', async () => {
-    const service = seedBundle.services[0]!;
-    const changed = { ...service, rev: 2, title: 'Published service title' };
-    const store = publishedStore([changed]);
-    const result = await createQdnSource(options(memoryReader(store))).load();
-    expect(result.origin).toBe('seed');
-    expect(result.raw.services.find((item) => item.id === service.id)?.title).toBe(
-      'Published service title',
-    );
-    expect(result.publishedIds).toContain(service.id);
-  });
-
-  it('skips an invalid entity, reports it, and keeps the rest', async () => {
+  it('skips an entry in an old format without troubling the visitor', async () => {
     const store = publishedStore();
     store.set(seedBundle.works[0]!.id, { ...seedBundle.works[0]!, payload: { broken: true } });
     const result = await createQdnSource(options(memoryReader(store))).load();
-    expect(result.origin).toBe('qdn');
-    expect(result.status).toBe('partial');
+    expect(result.status).toBe('ready');
     expect(result.diagnostics.join(' ')).toContain('skipped');
     expect(result.bundle.works).toHaveLength(seedBundle.works.length - 1);
+  });
+
+  it('leaves out an entry that the node cannot deliver in time, and says so', async () => {
+    const store = publishedStore();
+    const slow = seedBundle.works[0]!.id;
+    const reader = memoryReader(store);
+    const result = await createQdnSource({
+      ...options({
+        ...reader,
+        fetchJson: (name, id) =>
+          id === slow ? new Promise(() => undefined) : reader.fetchJson(name, id),
+      }),
+      deadlineMs: 50,
+    }).load();
+    expect(result).toMatchObject({ status: 'partial', unreadIds: [slow] });
+    expect(result.raw.works.map((work) => work.id)).not.toContain(slow);
   });
 
   it('rejects a payload whose id does not match the identifier it was read under', async () => {
@@ -78,14 +81,17 @@ describe('QDN content source', () => {
     expect(result.diagnostics.join(' ')).toContain('does not match its identifier');
   });
 
-  it('treats a bundle-level conflict (duplicate slug) as inconsistent and falls back', async () => {
+  it('shows one of two entries with the same address', async () => {
     const store = publishedStore();
-    const first = seedBundle.works[0]!;
-    const second = seedBundle.works[1]!;
-    store.set(second.id, { ...second, payload: { ...second.payload, slug: first.payload.slug } });
+    const [first, second] = seedBundle.works;
+    store.set(second!.id, {
+      ...second!,
+      payload: { ...second!.payload, slug: first!.payload.slug },
+    });
     const result = await createQdnSource(options(memoryReader(store))).load();
-    expect(result.origin).toBe('seed');
-    expect(result.diagnostics.join(' ')).toContain('inconsistent');
+    expect(result.status).toBe('ready');
+    expect(result.bundle.works).toHaveLength(seedBundle.works.length - 1);
+    expect(result.diagnostics.join(' ')).toContain('already in use');
   });
 
   it('never throws, so the app always has content to show', async () => {

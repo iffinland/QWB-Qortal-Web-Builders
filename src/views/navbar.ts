@@ -1,5 +1,5 @@
 import type { SiteEntity } from '../content/schema';
-import { escapeHtml } from '../ui/html';
+import { escapeHtml, hrefAttributes } from '../ui/html';
 import { renderImage } from '../ui/image';
 
 /**
@@ -15,7 +15,7 @@ export function renderNavbar(site: SiteEntity, activeHref: string): string {
       const linkClass = isActive ? 'nav-link active' : 'nav-link';
       const current = isActive ? ' aria-current="true"' : '';
       return `              <li class="nav-item">
-                <a class="${linkClass}"${current} href="${escapeHtml(item.href)}">${escapeHtml(item.label)}</a>
+                <a class="${linkClass}"${current} ${hrefAttributes(item.href)}>${escapeHtml(item.label)}</a>
               </li>`;
     })
     .join('\n');

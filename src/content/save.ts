@@ -37,6 +37,8 @@ export interface SaveDeps {
   readonly readBackAttempts?: number;
   readonly readBackDelayMs?: number;
   readonly sleep?: (ms: number) => Promise<void>;
+  /** Tells the owner which step is running; a save can take a while. */
+  readonly onStage?: (stage: 'checking' | 'publishing' | 'verifying') => void;
 }
 
 /** Deterministic JSON text: object keys sorted, `undefined` dropped. */
@@ -146,6 +148,7 @@ export async function saveEntity(
     };
   }
 
+  deps.onStage?.('checking');
   let remoteValue: unknown;
   try {
     remoteValue = await deps.reader.fetchJson(deps.name, entity.id);
@@ -165,6 +168,7 @@ export async function saveEntity(
     return { status: 'conflict', remoteRev: revision.remoteRev, message: revision.message };
 
   // 4. Publish.
+  deps.onStage?.('publishing');
   try {
     await deps.writer.publishJson({
       name: deps.name,
@@ -177,6 +181,7 @@ export async function saveEntity(
   }
 
   // 5. Read back and compare.
+  deps.onStage?.('verifying');
   const attempts = Math.max(1, deps.readBackAttempts ?? DEFAULT_ATTEMPTS);
   const delay = deps.readBackDelayMs ?? DEFAULT_DELAY_MS;
   const sleep = deps.sleep ?? wait;

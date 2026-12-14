@@ -14,10 +14,6 @@ export function renderImage(ref: ImageRef, options: ImageOptions = {}): string {
   if (ref.source === 'placeholder' && ref.label === 'No image') return '';
   const src = resolveImageUrl(ref, placeholderCover);
   const classes = classNames(options.className);
-  // No `loading="lazy"` here: the published site loaded every image eagerly, the
-  // Phase-1 payload is tiny (bundled illustrations + inline placeholder covers),
-  // and lazy images below the fold do not survive a deterministic full-page
-  // capture. Revisit lazily loading when Phase 3 serves real QDN media.
   const attributes = [
     `src="${escapeHtml(src)}"`,
     `alt="${escapeHtml(ref.alt)}"`,

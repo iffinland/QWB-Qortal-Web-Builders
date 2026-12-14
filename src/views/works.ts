@@ -1,7 +1,7 @@
 import type { WorkEntity } from '../content/schema';
 import { workHash } from '../router';
 import { escapeHtml } from '../ui/html';
-import { richContent } from '../owner/rich-text';
+import { richContent } from '../ui/rich-text';
 import { renderImage } from '../ui/image';
 
 export interface WorkCardOptions {
@@ -25,8 +25,8 @@ export function renderWorkCard(work: WorkEntity, options: WorkCardOptions = {}):
                   ${cover === undefined ? '' : renderImage(cover, { className: 'custom-block-image img-fluid' })}
                   <p class="card-meta mb-1">${escapeHtml(categories.join(' · '))}</p>
                   <h3 class="card-title mb-2"><a class="card-link" href="${escapeHtml(href)}">${escapeHtml(work.title)}</a></h3>
-                  <div class="card-meta mb-0 rich-content">${richContent(work, 'summary', summary)}</div>
-                  <a class="btn custom-btn mt-3 card-cta" href="${escapeHtml(href)}">${escapeHtml(options.buttonLabel ?? 'View project')}</a>
+                  <div class="card-meta rich-content">${richContent(work, 'summary', summary)}</div>
+                  <a class="btn custom-btn card-cta" href="${escapeHtml(href)}">${escapeHtml(options.buttonLabel ?? 'View project')}</a>
                 </article>
               </div>`;
 }

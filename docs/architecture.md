@@ -1,6 +1,6 @@
 # QWB architecture
 
-Current implementation, updated 2026-11-20. The authoritative version of the app
+Version 0.2, updated 2026-12-14. The authoritative version of the app
 and its documentation is [GitHub `main`](https://github.com/iffinland/QWB-Qortal-Web-Builders/tree/main).
 Paths here are repository-relative. No external audit folder, editor-specific
 workspace or separate visual reference is required to develop or publish the app.
@@ -8,7 +8,7 @@ workspace or separate visual reference is required to develop or publish the app
 ## Runtime and ownership
 
 Vite, TypeScript and vanilla DOM modules produce a single-entry QDN `WEBSITE`.
-Bootstrap is CSS only; DOMPurify sanitizes rich text. Hash routing and relative
+Bootstrap is CSS only; DOMPurify sanitizes rich text; Tiptap is the owner's text editor. Hash routing and relative
 build assets support Qortal render paths without server-side route fallback.
 
 `config.ts` resolves the publishing name from `/render/WEBSITE/<name>/…` or
@@ -20,26 +20,28 @@ including historical hard-coded recipients in saved content.
 
 ## Modules and lifecycle
 
-- `main.ts`: public reads, owner check, route rendering and teardown of owner,
-  navbar and media handlers before replacing a view.
-- `content/`: validated schema-v1 entities, seed fallback, QDN source, revisions,
-  save verification, raw media URLs and runtime contact-link resolution.
+- `main.ts`: loads the content, renders the route, retries entries that the node did
+  not have yet, and handles the owner login. No account request happens before the
+  owner asks for it, or has signed in on this device before.
+- `content/`: validated schema-v1 entities, built-in content, QDN source, revisions,
+  save verification, media URLs, link rules and the quote request text.
 - `qortal/adapter.ts`: public HTTP reads and bridge-based JSON/file publishes.
 - `views/`: pure renderers receiving a content bundle. Text is escaped; formatted
-  content passes through the DOMPurify allowlist in `owner/rich-text.ts`.
-- `owner/console.ts`: contextual edit/add/hide/delete handlers and modal host.
-  Its legacy console renderer is retained but is not mounted in the app.
-- `owner/forms.ts` and `owner/controls.ts`: validated form conversion and separate
-  labeled rows for links, navigation, contacts, section visibility and lists.
-- `owner/file-snapshot.ts`: immediate FileReader copy into an owned in-memory File.
-- `ui/qdn-media.ts`: host resource URL resolution, bounded error/build retries,
-  dynamically added modal previews, and cancellation on route changes.
+  content passes through the DOMPurify allowlist in `ui/rich-text.ts`.
+- `owner/tools.ts`: the controls beside the content. `main.ts` imports it lazily, so
+  visitors never download the editor.
+- `owner/editor.ts`: the dialog with edit and preview, the publish sequence and the
+  guard for unpublished changes. `owner/forms.ts` describes the fields of each kind
+  and converts between entities and field values; `owner/fields.ts`,
+  `owner/media-field.ts` and `owner/rich-editor.ts` are the controls.
+- `owner/uploads.ts`: chosen files. Each gets its permanent identifier at once, so the
+  content can refer to it; the files are published with the entry.
+- `ui/external-links.ts`: copies web addresses and confirms with the badge in
+  `ui/toast.ts`.
+- `ui/qdn-media.ts`: host resource URL resolution with bounded retries.
 
-There is no visible central admin bar. Owners receive card-level edit/hide/delete
-controls and section-level add/visibility controls. Hidden items have an owner-only
-recovery list. Hidden sections/footer remain visible with an owner marker so they
-can be restored; visitors see only the public projection. The modal keeps its
-header and save controls fixed while its fields scroll.
+Hidden entries have an owner-only list at the end of the page. Hidden sections and
+the footer remain visible to the owner with a marker, so they can be restored.
 
 ## Routes
 
@@ -51,6 +53,7 @@ header and save controls fixed while its fields scroll.
 | `#/work/<slug>`             | project, gallery and video |
 | `#/posts`                   | article index              |
 | `#/post/<slug>`             | article                    |
+| `#/quote`                   | free quote request         |
 | other                       | not found                  |
 
 `#main-content` is a reserved focus target, not a route. Same-view hash changes
@@ -75,14 +78,20 @@ Identifiers are permanent, lowercase `[a-z0-9_-]`, at most 60 characters. Orderi
 is order, creation timestamp, then identifier. Optional site UI copy has defaults
 for older schema-v1 resources. Rich HTML supplements plain-text payloads and is
 sanitized at render time; scripts, event handlers and unsafe link schemes are
-removed. Structured CTA/navigation links accept hashes and `qortal://`; rich-text
-links additionally accept HTTP(S), whose navigation depends on the Qortal host.
+removed. Structured CTA/navigation and rich-text links
+accept hashes, `qortal://` and HTTP(S); a click on the last copies the address.
 
 `ContentLoadResult` separates public `bundle` from owner `raw` and records
-`publishedIds`. The QDN source overlays published resources on built-in seed
-entities, retaining untouched seed content while honoring hidden/deleted records.
-An invalid resource is skipped with diagnostics. Node/search/bundle problems
-produce a diagnosed fallback rather than a blank page.
+`publishedIds` and `unreadIds`. The QDN source lays published resources over the
+built-in content and honours hidden and deleted records. An entry in an unknown or
+old format is skipped with a console diagnostic. An entry that the node cannot
+deliver within ten seconds is left out, counted as unread and tried again later;
+only that, or a failed search, shows the visitor a notice. Unread entries cannot be
+edited, because the editor would start from an outdated text.
+
+Built-in images are stored as `asset:<key>` (`content/bundled-assets.ts`), so saved
+content does not depend on the file names of one build. The address (slug) of a
+project or article is fixed once it exists.
 
 A seed entity's first save is a create (`expectedRev: null`, revision 1), not an
 update of a nonexistent remote resource. Subsequent saves compare remote revisions.
@@ -98,31 +107,22 @@ from content; previously published media bytes remain on QDN.
 
 ## Media pipeline
 
-1. Copy selected files immediately, preserving bytes independently of temporary
-   document-provider permissions. Limits: images 10 MiB/file, videos 200 MiB.
-2. Validate content, then publish media through `PUBLISH_QDN_RESOURCE` as raw
-   `IMAGE` or `VIDEO`, using fresh bounded identifiers for replacement resources.
-3. Store name, service/identifier, filename metadata and accessible text, then
-   publish and verify the entity JSON. Empty galleries and video removal are valid.
-4. Resolve display URLs through `GET_QDN_RESOURCE_URL`. Single-file resource URLs
-   do not append the device filename. An absolute `/arbitrary/<service>/<name>/<id>`
-   fallback works when the host URL resolver is unavailable. Delayed resources
-   receive bounded retries with `GET_QDN_RESOURCE_STATUS` build requests.
-
-Existing and selected media have previews, individual removal, clear-all and
-restore-original controls. Selecting a gallery replaces it. Successfully uploaded
-references are retained when JSON publishing fails so the owner can retry.
+1. Copy the chosen file immediately, independently of temporary document-provider
+   permissions. Limits: images 10 MiB, videos 200 MiB. PNG, JPEG and WebP pictures
+   are reduced to 1920 pixels and stored as WebP when that is smaller.
+2. Validate the form, then publish the files through `PUBLISH_QDN_RESOURCE` as raw
+   `IMAGE` or `VIDEO`. Files above 10 MiB are handed over as a file, smaller ones as
+   base64. A file that went through is not sent again after a later failure.
+3. Publish and verify the entity JSON.
+4. Resolve display URLs through `GET_QDN_RESOURCE_URL`, with the absolute
+   `/arbitrary/<service>/<name>/<id>` path as fallback and bounded retries.
 
 ## Validation and boundaries
 
-Vitest/jsdom cover schema, data loading, forms, ownership, revisions, file copying,
-rich-text sanitization, media URLs and actions. `e2e/editor.mjs` runs real Chromium
-with image and generated MP4 fixtures, a simulated Qortal bridge, and an HTTP
-resource server. It verifies publishing bytes/order, public media load/playback,
-reload, delayed resource resolution, removal, rich text and failed-save retry.
-The simulated bridge does not replace a real Qortal runtime check.
+Vitest/jsdom cover schema, loading, forms, ownership, revisions, rich text, links,
+the owner tools and the booted app. `e2e/editor.mjs` runs Chrome with a simulated
+Qortal host and node: visitor, the complete editor on a desktop screen, and a phone.
+It does not replace a check in a real Qortal client.
 
-The owner confirmed runtime tests passed on 2026-11-20 after the resource-URL fix.
-There is no separately maintained external visual baseline. Comments, visitor accounts,
-full migration tooling, automated QDN deployment and a central admin dashboard
-are outside the current implementation.
+Comments, visitor accounts, automated deployment and a central admin dashboard are
+outside the current implementation.

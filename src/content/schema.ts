@@ -11,7 +11,12 @@
  * explicit error paths so that an invalid entity is never rendered silently.
  */
 
+import { isAllowedHref } from './links';
+
 export const SCHEMA_VERSION = 1;
+
+/** The one `site` entity of a publishing name. */
+export const SITE_IDENTIFIER = 'qwb_site_v1';
 
 export type EntityKind = 'site' | 'service' | 'step' | 'work' | 'price' | 'article';
 
@@ -52,19 +57,10 @@ export function isValidSlug(slug: string): boolean {
   return slug.length <= MAX_SLUG_LENGTH && SLUG_PATTERN.test(slug);
 }
 
-/**
- * Links may only point inside the app (`#…`) or to a Qortal deep link. Plain
- * `https://` links are dead inside a Qortal host (Core's q-apps.js blocks them),
- * so the schema refuses them rather than rendering broken anchors.
- */
-export function isAllowedHref(href: string): boolean {
-  return href.startsWith('#') || href.startsWith('qortal://');
-}
-
 /** A reference to an image, resolved to a URL only at render time. */
 export type ImageRef =
   | {
-      /** Shipped inside the app archive (brand or structural asset). */
+      /** Shipped inside the app archive; `src` is an `asset:` key (bundled-assets.ts). */
       readonly source: 'bundled';
       readonly src: string;
       readonly alt: string;
@@ -93,7 +89,7 @@ export interface VideoRef {
   readonly title: string;
 }
 
-/** A link target: an in-app hash route or a Qortal deep link. */
+/** A link target: an in-app hash route, a Qortal deep link or a web address. */
 export interface LinkRef {
   readonly label: string;
   readonly href: string;
@@ -340,7 +336,7 @@ function checkLink(value: unknown, path: string, errors: string[]): void {
   }
   if (!isNonEmptyString(value.label)) errors.push(`${path}.label: expected a non-empty string`);
   if (!isNonEmptyString(value.href) || !isAllowedHref(value.href)) {
-    errors.push(`${path}.href: expected an in-app hash or a qortal:// link`);
+    errors.push(`${path}.href: expected a #, qortal:// or web link`);
   }
 }
 
@@ -398,7 +394,7 @@ function checkInline(value: unknown, path: string, errors: string[]): void {
       segment.href !== undefined &&
       (typeof segment.href !== 'string' || !isAllowedHref(segment.href))
     ) {
-      errors.push(`${path}[${index}].href: expected an in-app hash or a qortal:// link`);
+      errors.push(`${path}[${index}].href: expected a #, qortal:// or web link`);
     }
   });
 }
@@ -734,6 +730,8 @@ function findDuplicates<E extends AnyEntity>(
   const seen = new Set<string>();
   const errors: string[] = [];
   for (const entity of entities) {
+    // A deleted entry no longer occupies its address.
+    if (keyName === 'slug' && entity.state === 'deleted') continue;
     const key = keyOf(entity);
     if (seen.has(key)) errors.push(`${label}: duplicate ${keyName} ${key}`);
     seen.add(key);

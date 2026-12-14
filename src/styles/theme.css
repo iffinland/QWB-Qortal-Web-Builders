@@ -2,6 +2,7 @@
   QWB theme layer - shared public-page component styles.
   Maintained with src/views/ and components.css in this repository.
 ----------------------------------------------------------------------------------*/
+
 html {
   /* The navbar is out of flow at the top of the page and pinned while
      scrolling, so in-page anchors stop below it. */
@@ -19,6 +20,7 @@ body {
 /*---------------------------------------
   TYPOGRAPHY
 -----------------------------------------*/
+
 h1,
 h2,
 h3,
@@ -61,10 +63,6 @@ h6 {
   font-size: var(--h6-font-size);
 }
 
-/* Body copy: the published site rendered every paragraph capitalised at 15px/600
-   because an unparsable SCSS tail leaked a global `p{}` rule. The intended
-   values from the theme tokens are restored here; this is the one intentional
-   typographic change, per the approved architecture. */
 p {
   color: var(--p-color);
   font-size: var(--p-font-size);
@@ -113,6 +111,7 @@ strong {
 /*---------------------------------------
   SECTION
 -----------------------------------------*/
+
 .section-padding {
   padding-top: var(--section-padding-y);
   padding-bottom: var(--section-padding-y);
@@ -122,103 +121,74 @@ strong {
   background-color: var(--section-bg-color);
 }
 
-.section-overlay {
-  background-image: var(--signature-gradient);
-  position: absolute;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  width: 100%;
-  height: 100%;
-  opacity: 0.85;
-}
-
-.section-overlay + .container {
-  position: relative;
-}
-
-.tab-content {
-  background-color: var(--white-color);
-  border-radius: var(--border-radius-medium);
-}
-
-.nav-tabs {
-  border-bottom: 1px solid #ecf3f2;
-  margin-bottom: 40px;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-
-.nav-tabs .nav-link {
-  border-radius: 0;
-  border-top: 0;
-  border-right: 0;
-  border-left: 0;
-  color: var(--p-color);
-  font-family: var(--title-font-family);
-  font-size: var(--btn-font-size);
-  font-weight: var(--font-weight-medium);
-  padding: 15px 25px;
-  transition: all 0.3s;
-}
-
-.nav-tabs .nav-link:first-child {
-  margin-right: 20px;
-}
-
-.nav-tabs .nav-link.active,
-.nav-tabs .nav-link:focus,
-.nav-tabs .nav-link:hover {
-  border-bottom-color: var(--primary-color);
-  color: var(--primary-color);
-  background-color: transparent;
-}
-
 /*---------------------------------------
   CUSTOM BUTTON
 -----------------------------------------*/
+
 .custom-btn,
 .custom-btn:visited {
   background: var(--custom-btn-bg-color);
-  border: 2px solid transparent;
+  border: 2px solid var(--custom-btn-bg-color);
   border-radius: var(--border-radius-large);
   color: var(--white-color);
   font-size: var(--btn-font-size);
   font-weight: var(--font-weight-semibold);
   line-height: normal;
-  transition: all 0.3s;
-  padding: 10px 20px;
+  padding: 10px 24px;
   text-align: center;
 }
 
 .custom-btn:hover,
 .custom-btn:focus {
   background: var(--custom-btn-bg-hover-color);
-  border-color: transparent;
+  border-color: var(--custom-btn-bg-hover-color);
   color: var(--white-color);
 }
 
-.custom-border-btn {
-  background: transparent;
-  border: 2px solid var(--custom-btn-bg-color);
-  color: var(--custom-btn-bg-color);
-}
-
-.custom-border-btn:hover,
-.custom-border-btn:focus {
-  background: var(--custom-btn-bg-color);
-  border-color: transparent;
-  color: var(--white-color);
-}
-
-.custom-btn-bg-white {
+/* On the gradient: a white button, and one with a white outline. */
+.custom-btn--light,
+.custom-btn--light:visited {
+  background: var(--white-color);
   border-color: var(--white-color);
-  color: var(--white-color);
+  color: var(--primary-color);
+}
+
+.custom-btn--light:hover,
+.custom-btn--light:focus {
+  background: var(--section-bg-color);
+  border-color: var(--section-bg-color);
+  color: var(--primary-color);
+}
+
+.custom-btn--outline,
+.custom-btn--outline:visited {
+  background: transparent;
+  border-color: var(--white-color);
+}
+
+.custom-btn--outline:hover,
+.custom-btn--outline:focus {
+  background: var(--white-color);
+  border-color: var(--white-color);
+  color: var(--primary-color);
+}
+
+.custom-btn--quiet,
+.custom-btn--quiet:visited {
+  background: transparent;
+  color: var(--primary-color);
+}
+
+.custom-btn[aria-disabled='true'],
+.custom-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /*---------------------------------------
   SITE HEADER (gradient band of the inner pages)
 -----------------------------------------*/
+
 .site-header {
   background-image: var(--signature-gradient);
   padding-top: 150px;
@@ -234,15 +204,6 @@ strong {
 .breadcrumb-item a:hover,
 .breadcrumb-item.active {
   color: var(--white-color);
-}
-
-.site-header .custom-icon {
-  color: var(--white-color);
-  font-size: var(--h4-font-size);
-}
-
-.site-header .custom-icon:hover {
-  color: var(--secondary-color);
 }
 
 .site-header .page-title {
@@ -270,6 +231,7 @@ strong {
 /*---------------------------------------
   NAVIGATION
 -----------------------------------------*/
+
 .navbar {
   background: transparent;
   border-bottom: 1px solid rgba(128, 208, 199, 0.35);
@@ -277,12 +239,9 @@ strong {
   padding-bottom: 0.75rem;
 }
 
-/* The published build wrapped the navbar in `.sticky-wrapper`
-   (`position: absolute; top: 0; left: 0; right: 0`), which is what puts the
-   transparent bar *over* the gradient band instead of above it. That
-   composition is reproduced here, and the theme's intended scrolled state
-   (`background-color: var(--secondary-color)`, which its un-initialised sticky
-   plugin never reached) is implemented natively. */
+/* The bar lies over the gradient band and is pinned once the page is scrolled
+   (ui/nav.ts). */
+
 .navbar.navbar-sticky {
   position: absolute;
   top: 0;
@@ -337,14 +296,15 @@ strong {
   letter-spacing: 0.5px;
   position: relative;
   border-radius: var(--border-radius-large);
-  margin: 10px;
-  padding: 10px;
+  margin: 10px 2px;
+  padding: 10px 14px;
 }
 
 .navbar-nav .nav-link.active,
 .navbar-nav .nav-link:hover,
 .navbar-nav .nav-link:focus {
-  color: var(--primary-color);
+  background: rgb(255 255 255 / 18%);
+  color: var(--white-color);
 }
 
 .navbar-toggler {
@@ -415,6 +375,7 @@ strong {
 /*---------------------------------------
   HERO
 -----------------------------------------*/
+
 .hero-section {
   background-image: var(--signature-gradient);
   position: relative;
@@ -423,10 +384,6 @@ strong {
   padding-bottom: 150px;
 }
 
-/* Hero subtitle. The published markup used an `<h6>` in `--primary-color`,
-   which measures 2.71:1 against this part of the gradient. It is white at the
-   theme's h5 size here (measured 3.0:1 at the band centre), which is the
-   affordable contrast without altering the signature gradient itself. */
 .hero-subtitle {
   color: var(--white-color);
   font-family: var(--title-font-family);
@@ -437,110 +394,43 @@ strong {
   margin-right: auto;
 }
 
-/*---------------------------------------
-  FEATURED PAIR
------------------------------------------*/
-.featured-section {
-  background-color: var(--secondary-color);
-  border-radius: 0 0 100px 100px;
-  padding-bottom: 100px;
-}
-
-.featured-section .row {
-  position: relative;
-  bottom: 100px;
-  margin-bottom: -100px;
-}
-
 .custom-block {
   border-radius: var(--border-radius-medium);
   position: relative;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   padding: 30px;
-  transition: all 0.3s ease;
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
   height: 100%;
-}
-
-.custom-block:hover {
-  background-color: var(--secondary-color);
-  transform: translateY(-3px);
-}
-
-/* Hover swaps the card fill to aquamarine; the published build left #717275
-   body copy on it (2.69:1). Dark copy keeps the hover readable. */
-.custom-block:hover p,
-.custom-block:hover .card-meta,
-.custom-block:hover li,
-.custom-block:hover h5 {
-  color: var(--dark-color);
 }
 
 .custom-block-image {
   display: block;
+  flex: none;
   width: 100%;
   height: 200px;
   object-fit: cover;
-  margin-top: 35px;
+  margin-top: auto;
+  padding-top: 24px;
 }
 
-.custom-block .rounded-pill {
-  border-radius: 5px !important;
-  display: flex;
-  justify-content: center;
-  text-align: center;
-  width: 30px;
-  height: 30px;
-  line-height: 20px;
-}
-
-.custom-block-overlay {
-  height: 100%;
-  min-height: 350px;
+/* The cover of a project fills the top of its card. */
+.work-card > .custom-block-image {
+  width: calc(100% + 60px);
+  max-width: none;
+  margin: -30px -30px 20px;
   padding: 0;
 }
 
-.custom-block-overlay .custom-block-image {
-  border-radius: var(--border-radius-medium);
-  display: block;
-  height: 100%;
+.work-card > .qo-bar + .custom-block-image {
   margin-top: 0;
 }
 
-.custom-block-overlay-text {
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  right: 0;
-  left: 0;
-  padding: 30px;
-}
+/* The title link covers the whole card. */
 
-.custom-block-overlay-text .overlay-lede {
-  color: var(--white-color);
-  font-size: var(--copyright-font-size);
-}
-
-.highlight-list {
-  padding-left: 1.1rem;
-  margin-bottom: 1rem;
-}
-
-.highlight-list li {
-  color: var(--dark-color);
-  font-size: var(--copyright-font-size);
-}
-
-.bg-design {
-  background-color: var(--accent-design);
-}
-
-.bg-advertising {
-  background-color: var(--accent-advertising);
-}
-
-/* Whole-card link: replaces the published invalid `<a>` wrapping the entire
-   card (which broke text selection, nested interactive elements and had no
-   focus ring) with a stretched link on the card title. */
 .card-link {
   color: inherit;
 }
@@ -557,25 +447,30 @@ strong {
   z-index: 1;
 }
 
-/* The published cards wrapped the whole card in an `<a>` and made it full
-   width (`.custom-block > a { width: 100% }`). Both links now sit inside the
-   card, above the stretched title link, and keep the full-width pill look. */
-.custom-block > .btn,
+/* The button lies above the title link and at the bottom of the card. */
+
 .custom-block > .card-cta {
   position: relative;
   z-index: 2;
   display: block;
   width: 100%;
+  margin-top: auto;
 }
 
-.custom-block .card-cta-row .btn {
-  display: inline-block;
-  width: auto;
+.custom-block > *:has(+ .card-cta) {
+  margin-bottom: 24px;
+}
+
+@media (hover: hover) {
+  .custom-block:has(.card-link):hover {
+    transform: translateY(-3px);
+  }
 }
 
 /*---------------------------------------
   TOPICS / PORTFOLIO CARDS
 -----------------------------------------*/
+
 .topics-detail-block {
   border-radius: var(--border-radius-medium);
   position: relative;
@@ -587,21 +482,19 @@ strong {
   border-radius: var(--border-radius-medium);
 }
 
-blockquote {
-  background-color: var(--section-bg-color);
+.rich-content blockquote,
+.article-note {
+  margin: 1.5rem 0;
+  padding: 20px 28px;
+  border-left: 4px solid var(--secondary-color);
   border-radius: var(--border-radius-small);
-  font-family: var(--title-font-family);
-  font-size: var(--h4-font-size);
-  font-weight: var(--font-weight-bold);
-  display: inline-block;
-  text-align: center;
-  margin: 30px;
-  padding: 40px;
+  background-color: var(--section-bg-color);
 }
 
 /*---------------------------------------
   ARTICLE BODY
 -----------------------------------------*/
+
 .article-section .article-body .article-heading {
   font-size: var(--h4-font-size);
   font-weight: var(--font-weight-semibold);
@@ -616,17 +509,8 @@ blockquote {
   margin-bottom: 0.75rem;
 }
 
-.article-note {
-  background-color: var(--section-bg-color);
-  border-radius: var(--border-radius-small);
-  margin-top: 30px;
-  padding: 30px 40px;
-}
-
 .article-note p {
-  font-family: var(--title-font-family);
-  font-size: var(--h5-font-size);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-semibold);
   color: var(--dark-color);
 }
 
@@ -644,79 +528,13 @@ blockquote {
   color: var(--primary-color);
 }
 
-.highlight {
-  font-weight: var(--font-weight-bold);
-  color: var(--primary-color);
-}
-
-/*---------------------------------------
-  STAT PILLS
------------------------------------------*/
-.center {
-  display: flex;
-  justify-content: center;
-}
-
-/* Geometry matches the published pill: h3-sized bold label in a 48 px tall
-   block. The published build rendered it as `<button><h3><b>…` with the theme's
-   h3 size; the colours and 12 px radius are unchanged. */
-.stat-pill {
-  border: none;
-  color: var(--dark-color);
-  padding: 5px 32px;
-  text-align: center;
-  display: flex;
-  font-family: var(--title-font-family);
-  font-size: var(--h3-font-size);
-  font-weight: var(--font-weight-bold);
-  line-height: 1.2;
-  cursor: default;
-  margin-bottom: 0;
-}
-
-.statcompleted {
-  background-color: var(--accent-completed);
-  border-radius: 12px;
-  margin-right: 20px;
-}
-
-.statprogress {
-  background-color: var(--accent-progress);
-  border-radius: 12px;
-}
-
 /*---------------------------------------
   PRICING
 -----------------------------------------*/
+
 .price-section {
   max-width: 1200px;
   margin: auto;
-}
-
-.pricing-container {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 20px;
-}
-
-.pricing-box {
-  flex: 1 1 300px;
-  max-width: 400px;
-  padding: 20px;
-  border: 2px solid #ddd;
-  border-radius: var(--border-radius-small);
-  background-color: #f9f9f9;
-  box-shadow: 2px 2px 10px rgba(0, 0, 0, 0.1);
-}
-
-.pricing-box h5 {
-  color: var(--primary-color);
-  font-weight: var(--font-weight-bold);
-}
-
-.pricing-box .pricing-line {
-  margin-bottom: 0.5rem;
 }
 
 .icon {
@@ -724,26 +542,10 @@ blockquote {
   margin-right: 8px;
 }
 
-.order-btn {
-  display: inline-block;
-  margin-top: 15px;
-  padding: 10px 20px;
-  background-color: var(--accent-order);
-  color: var(--white-color);
-  text-decoration: none;
-  font-size: 1.2em;
-  border-radius: 5px;
-}
-
-.order-btn:hover,
-.order-btn:focus {
-  background-color: var(--accent-order-hover);
-  color: var(--white-color);
-}
-
 /*---------------------------------------
   CONTACT
 -----------------------------------------*/
+
 .contact-block p {
   margin-bottom: 0.5rem;
 }
@@ -756,6 +558,7 @@ blockquote {
 /*---------------------------------------
   SITE FOOTER
 -----------------------------------------*/
+
 .site-footer {
   border-bottom: 10px solid var(--secondary-color);
   position: relative;
@@ -774,18 +577,8 @@ blockquote {
   pointer-events: none;
 }
 
-.site-footer-title {
-  color: var(--primary-color);
-}
-
 .site-footer-links {
   padding-left: 0;
-}
-
-.site-footer-link-item {
-  display: block;
-  list-style: none;
-  line-height: normal;
 }
 
 .site-footer-link {
@@ -816,13 +609,10 @@ blockquote {
   color: var(--primary-color);
 }
 
-.copyright-text {
-  font-size: var(--copyright-font-size);
-}
-
 /*---------------------------------------
   RESPONSIVE
 -----------------------------------------*/
+
 @media screen and (max-width: 991px) {
   h1 {
     font-size: 48px;
@@ -882,20 +672,6 @@ blockquote {
     background: var(--dark-color);
   }
 
-  .nav-tabs .nav-link:first-child {
-    margin-right: 5px;
-  }
-
-  .nav-tabs .nav-link {
-    font-size: var(--copyright-font-size);
-    padding: 10px;
-  }
-
-  .featured-section {
-    border-radius: 0 0 80px 80px;
-    padding-bottom: 50px;
-  }
-
   .site-header .page-title {
     font-size: 36px;
   }
@@ -931,7 +707,7 @@ blockquote {
   }
 
   .hero-section {
-    padding-top: 110px;
+    padding-top: 136px;
     padding-bottom: 110px;
   }
 

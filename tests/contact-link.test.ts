@@ -26,11 +26,10 @@ describe('publisher Q-Mail recipient', () => {
   });
   it('resolves nested contact rows without mutating stored content', () => {
     const resolved = resolveOwnerContactLinks(seedBundle, 'juku');
-    expect(resolved.site.payload.hero.primaryCta.href).toBe('qortal://APP/Q-Mail/to/juku');
-    expect(resolved.site.payload.contact.columns[0]!.rows[0]!.href).toBe(
+    expect(resolved.site.payload.contact.columns[0]!.rows[1]!.href).toBe(
       'qortal://APP/Q-Mail/to/juku',
     );
-    expect(seedBundle.site.payload.hero.primaryCta.href).toBe(OWNER_QMAIL);
+    expect(seedBundle.site.payload.contact.columns[0]!.rows[1]!.href).toBe(OWNER_QMAIL);
   });
   it('does not guess an owner outside Qortal or change non-mail links', () => {
     expect(normalizeContactLink(OWNER_QMAIL, null)).toBe('#contact');

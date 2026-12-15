@@ -130,7 +130,9 @@ Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run format:check` and
 For the browser test install FFmpeg and Chrome or Chromium, start
 `npm run dev -- --host 127.0.0.1` in another terminal and run
 `npm run test:browser`. `CHROMIUM_PATH` selects the browser and `QWB_TEST_URL`
-another address. Screenshots go to the ignored `test-results/`. The Qortal host is
+another address. `node e2e/live-node.mjs` runs every editor against a site read from
+a real node (`QWB_NODE`, default `http://localhost:12391`, and `QWB_SITE`), with
+simulated publishes that appear after `QWB_PUBLISH_DELAY_MS`. Screenshots go to the ignored `test-results/`. The Qortal host is
 simulated there, so publish and check a release once in a real Qortal client too.
 
 ## Documentation

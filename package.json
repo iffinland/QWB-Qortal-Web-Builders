@@ -1,6 +1,6 @@
 {
   "name": "qortal-web-builders",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "Qortal Web Builders - custom websites and custom Qortal applications (QDN-hosted app).",

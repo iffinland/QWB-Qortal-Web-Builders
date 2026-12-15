@@ -1,6 +1,6 @@
 # QWB architecture
 
-Version 0.2, updated 2026-12-14. The authoritative version of the app
+Version 0.2.1, updated 2026-12-15. The authoritative version of the app
 and its documentation is [GitHub `main`](https://github.com/iffinland/QWB-Qortal-Web-Builders/tree/main).
 Paths here are repository-relative. No external audit folder, editor-specific
 workspace or separate visual reference is required to develop or publish the app.
@@ -15,8 +15,9 @@ build assets support Qortal render paths without server-side route fallback.
 `/render/APP/<name>/…`. `qortal/owner.ts` compares the connected account with the
 publishing name's account-name list/registered owner. Missing context or failed
 checks deny owner tools. The viewer's name never determines the contact recipient.
-`content/contact-link.ts` resolves Q-Mail destinations to the publishing name,
-including historical hard-coded recipients in saved content.
+`content/contact-link.ts` resolves the site-owner placeholder (and the historical
+hard-coded recipient) in Q-Mail links to the publishing name. A recipient the owner
+chose is kept; the quote page uses the first Q-Mail link of the contact section.
 
 ## Modules and lifecycle
 
@@ -96,7 +97,11 @@ project or article is fixed once it exists.
 A seed entity's first save is a create (`expectedRev: null`, revision 1), not an
 update of a nonexistent remote resource. Subsequent saves compare remote revisions.
 `saveEntity` validates and checks the remote revision before publishing JSON and
-reports success only after read-back matches. Conflicts and uncertain read-back
+reads it back. A node can show a new version minutes later: the published entity is
+then kept as pending (`content/pending.ts`, localStorage per name, one hour), shown
+instead of the older remote version, accepted as the base of the next save and
+confirmed in the background (`confirmPublished`); a later save of the same entry
+replaces that check. A read-back that differs and a conflict with another version
 are reported explicitly. Failed saves keep the editor open for correction/retry.
 
 Hide toggles the hidden flag. Delete republishes a tombstone with `state: deleted`
@@ -122,7 +127,9 @@ from content; previously published media bytes remain on QDN.
 Vitest/jsdom cover schema, loading, forms, ownership, revisions, rich text, links,
 the owner tools and the booted app. `e2e/editor.mjs` runs Chrome with a simulated
 Qortal host and node: visitor, the complete editor on a desktop screen, and a phone.
-It does not replace a check in a real Qortal client.
+`e2e/live-node.mjs` reads a published site from a real node (`QWB_NODE`, `QWB_SITE`),
+simulates the Qortal host and delays each publish (`QWB_PUBLISH_DELAY_MS`): every
+editor, quick action and new entry. Neither replaces a check in a real Qortal client.
 
 Comments, visitor accounts, automated deployment and a central admin dashboard are
 outside the current implementation.

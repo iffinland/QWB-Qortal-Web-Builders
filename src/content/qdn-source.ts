@@ -13,6 +13,7 @@
  */
 
 import type { QdnReader } from '../qortal/adapter';
+import type { PendingStore } from './pending';
 import type { ContentLoadResult, ContentSource } from './repository';
 import { publicBundle, sortBundle } from './repository';
 import type { AnyEntity, SiteEntity } from './schema';
@@ -29,6 +30,8 @@ export interface QdnSourceOptions {
   readonly concurrency?: number;
   /** After this time the page is shown with what has arrived. */
   readonly deadlineMs?: number;
+  /** The owner's published versions that this node may not show yet. */
+  readonly pending?: PendingStore;
 }
 
 const UNREAD = Symbol('unread');
@@ -107,7 +110,22 @@ export function createQdnSource(options: QdnSourceOptions): ContentSource {
         }
       }
 
-      const listed = new Set(identifiers);
+      // The owner's own newer versions replace what the node still shows. One the
+      // node already shows (or has replaced) is forgotten.
+      for (const own of options.pending?.all() ?? []) {
+        const index = published.findIndex((entity) => entity.id === own.id);
+        const remote = index >= 0 ? published[index] : undefined;
+        if (remote !== undefined && remote.rev >= own.rev) {
+          options.pending?.remove(own.id);
+          continue;
+        }
+        if (remote !== undefined) published[index] = own;
+        else published.push(own);
+        const unread = unreadIds.indexOf(own.id);
+        if (unread >= 0) unreadIds.splice(unread, 1);
+      }
+
+      const listed = new Set([...identifiers, ...published.map((entity) => entity.id)]);
       const usedSlugs = new Set<string>();
       const merge = <E extends AnyEntity>(base: readonly E[], kind: E['kind']): E[] => {
         const own = (published.filter((entity) => entity.kind === kind) as E[]).sort(

@@ -20,6 +20,7 @@ import {
   normalizeContactLink,
   resolveOwnerContactLinks,
 } from './content/contact-link';
+import { createPendingStore } from './content/pending';
 import { createQdnSource } from './content/qdn-source';
 import { createSeedSource, publicBundle } from './content/repository';
 import type { ContentLoadResult, ContentSource } from './content/repository';
@@ -113,6 +114,8 @@ async function boot(): Promise<void> {
   // The publishing identity comes from the render URL, never from the build.
   const publishingName = resolvePublishingName(window.location.pathname);
   const seed = createSeedSource();
+  // The owner's publishes that the node may not show yet (see content/pending.ts).
+  const pending = publishingName === null ? undefined : createPendingStore(publishingName);
   const source: ContentSource =
     publishingName === null
       ? seed
@@ -122,6 +125,7 @@ async function boot(): Promise<void> {
           prefix: CONTENT_PREFIX,
           limit: SEARCH_LIMIT,
           fallback: seed,
+          ...(pending === undefined ? {} : { pending }),
         });
   const bridge = detectBridge(window);
 
@@ -240,6 +244,7 @@ ${notice()}`;
           name: publishingName,
           reader: createHttpReader(),
           writer: createBridgeWriter(bridge),
+          ...(pending === undefined ? {} : { pending }),
         },
         content: () => loaded,
         onSaved: (entity) => {

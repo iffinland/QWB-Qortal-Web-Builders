@@ -12,7 +12,7 @@ import { movedOrder, newIdentifier } from '../content/edit';
 import type { ContentLoadResult } from '../content/repository';
 import { publicBundle, sortForDisplay } from '../content/repository';
 import type { SaveDeps } from '../content/save';
-import { saveEntity } from '../content/save';
+import { confirmPublished, saveEntity } from '../content/save';
 import type {
   AnyEntity,
   CollectionKey,
@@ -107,6 +107,39 @@ export function createOwnerTools(options: OwnerToolsOptions): OwnerTools {
   let working = false;
 
   const raw = (): ContentBundle => options.content().raw;
+
+  /** The revision of each entry that this page published last. */
+  const lastSent = new Map<string, number>();
+
+  /**
+   * Records a publish. One that the node did not show yet is checked in the
+   * background, and the owner hears of it only if it went wrong. A later
+   * publish of the same entry replaces that check with its own.
+   */
+  const afterSave = (entity: AnyEntity, confirmed: boolean): void => {
+    lastSent.set(entity.id, entity.rev);
+    if (confirmed) return;
+    void confirmPublished(deps, entity).then((result) => {
+      if (lastSent.get(entity.id) !== entity.rev) return;
+      if (result === 'different') {
+        showToast('A change did not arrive as published', {
+          detail: `Qortal now shows another version of “${entity.title}”. Reload the page and check it.`,
+          kind: 'error',
+          durationMs: 20_000,
+        });
+      } else if (result === 'not-yet') {
+        showToast('Qortal has not confirmed a change yet', {
+          detail: `“${entity.title}” was sent, but this node does not show it after ten minutes. Reload the page later to check it.`,
+          kind: 'error',
+          durationMs: 20_000,
+        });
+      }
+    });
+  };
+  const publishedText = (confirmed: boolean): string =>
+    confirmed
+      ? 'Saved on Qortal and checked.'
+      : 'Sent to Qortal. It appears for everyone within a few minutes; you can keep working.';
   const publishedRev = (entity: AnyEntity): number | null =>
     options.content().publishedIds.includes(entity.id) ? entity.rev : null;
 
@@ -149,8 +182,9 @@ export function createOwnerTools(options: OwnerToolsOptions): OwnerTools {
           setTimeout(() => {
             options.onSaved(outcome.entity);
             showToast(isNew ? 'Published!' : 'Changes published!', {
-              detail: 'Saved on Qortal and checked.',
+              detail: publishedText(outcome.confirmed),
             });
+            afterSave(outcome.entity, outcome.confirmed);
           });
         }
         return outcome;
@@ -209,7 +243,8 @@ export function createOwnerTools(options: OwnerToolsOptions): OwnerTools {
       const outcome = await saveEntity(deps, next, expectedRev);
       if (outcome.status === 'saved') {
         options.onSaved(outcome.entity);
-        showToast(done);
+        showToast(done, outcome.confirmed ? {} : { detail: publishedText(false) });
+        afterSave(outcome.entity, outcome.confirmed);
       } else {
         showToast(
           outcome.status === 'verification-failed' ? 'Published, not visible yet' : 'Not published',

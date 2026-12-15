@@ -9,17 +9,22 @@
  *   4. publish through the writer;
  *   5. read back the published resource and compare it field by field.
  *
- * A save is reported as `saved` only after step 5 matches. Anything else is a
- * named outcome, never a silent success.
+ * A node can take a minute or more before it serves a new version. A publish the
+ * node does not show yet is `saved` with `confirmed: false`: it is kept in the
+ * pending list, the page shows it, the next save builds on it, and
+ * `confirmPublished` checks it in the background. A node that shows something else
+ * for this revision is `verification-failed`. Nothing is reported as confirmed
+ * before the read-back matches.
  */
 
 import type { JsonValue, QdnReader, QdnWriter } from '../qortal/adapter';
 import type { OwnerState } from '../qortal/owner';
+import type { PendingStore } from './pending';
 import type { AnyEntity } from './schema';
 import { SCHEMA_VERSION, validateEntity } from './schema';
 
 export type SaveOutcome =
-  | { readonly status: 'saved'; readonly entity: AnyEntity }
+  | { readonly status: 'saved'; readonly entity: AnyEntity; readonly confirmed: boolean }
   | { readonly status: 'unauthorized'; readonly reason: string }
   | { readonly status: 'invalid'; readonly errors: readonly string[] }
   | { readonly status: 'conflict'; readonly remoteRev: number | null; readonly message: string }
@@ -37,6 +42,8 @@ export interface SaveDeps {
   readonly readBackAttempts?: number;
   readonly readBackDelayMs?: number;
   readonly sleep?: (ms: number) => Promise<void>;
+  /** The owner's published versions that the node may not show yet. */
+  readonly pending?: PendingStore;
   /** Tells the owner which step is running; a save can take a while. */
   readonly onStage?: (stage: 'checking' | 'publishing' | 'verifying') => void;
 }
@@ -89,8 +96,16 @@ export type RevisionCheck =
  * Otherwise the remote entity must exist at exactly `expectedRev`. A mismatch means
  * someone else (or another tab) published first, and the owner must reload.
  */
-export function checkRevision(expectedRev: number | null, remote: AnyEntity | null): RevisionCheck {
+export function checkRevision(
+  expectedRev: number | null,
+  remote: AnyEntity | null,
+  pending?: AnyEntity,
+): RevisionCheck {
   const remoteRev = remote?.rev ?? null;
+  // The owner's own publish of exactly this revision, which the node does not show yet.
+  if (expectedRev !== null && pending?.rev === expectedRev && (remoteRev ?? 0) < expectedRev) {
+    return { ok: true };
+  }
   if (expectedRev === null) {
     return remote === null
       ? { ok: true }
@@ -163,7 +178,7 @@ export async function saveEntity(
     }
     remote = remoteValidation.value;
   }
-  const revision = checkRevision(expectedRev, remote);
+  const revision = checkRevision(expectedRev, remote, deps.pending?.get(entity.id));
   if (!revision.ok)
     return { status: 'conflict', remoteRev: revision.remoteRev, message: revision.message };
 
@@ -179,26 +194,78 @@ export async function saveEntity(
   } catch (error) {
     return { status: 'publish-failed', message: errorMessage(error) };
   }
+  deps.pending?.set(entity);
 
   // 5. Read back and compare.
   deps.onStage?.('verifying');
-  const attempts = Math.max(1, deps.readBackAttempts ?? DEFAULT_ATTEMPTS);
+  const check = await readBackUntil(deps, entity, deps.readBackAttempts ?? DEFAULT_ATTEMPTS);
+  if (check.status === 'confirmed') return { status: 'saved', entity, confirmed: true };
+  if (check.status === 'different')
+    return { status: 'verification-failed', mismatches: check.mismatches };
+  // Accepted by Qortal, not on this node yet: kept as pending and checked later.
+  return { status: 'saved', entity, confirmed: false };
+}
+
+type ReadBack =
+  | { readonly status: 'confirmed' }
+  | { readonly status: 'different'; readonly mismatches: readonly string[] }
+  | { readonly status: 'not-yet' };
+
+/**
+ * Reads the entry until the node shows the published revision. An older revision
+ * (or none) means "not yet"; the same or a newer revision with other content means
+ * that something else was published.
+ */
+async function readBackUntil(
+  deps: SaveDeps,
+  entity: AnyEntity,
+  attempts: number,
+): Promise<ReadBack> {
   const delay = deps.readBackDelayMs ?? DEFAULT_DELAY_MS;
   const sleep = deps.sleep ?? wait;
-  let mismatches: readonly string[] = ['entity: not visible after publish'];
-  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+  for (let attempt = 1; attempt <= Math.max(1, attempts); attempt += 1) {
     try {
       const readBack = await deps.reader.fetchJson(deps.name, entity.id);
-      if (readBack !== null) {
-        mismatches = verifyReadBack(entity, readBack);
-        if (mismatches.length === 0) return { status: 'saved', entity };
+      const rev =
+        typeof readBack === 'object' && readBack !== null && 'rev' in readBack
+          ? Number(readBack.rev)
+          : 0;
+      // A later revision of the owner's own replaces this one; it is checked by itself.
+      if (
+        readBack !== null &&
+        rev > entity.rev &&
+        (deps.pending?.get(entity.id)?.rev ?? 0) > entity.rev
+      ) {
+        return { status: 'confirmed' };
       }
-    } catch (error) {
-      mismatches = [`read-back failed: ${errorMessage(error)}`];
+      if (readBack !== null && rev >= entity.rev) {
+        const mismatches = verifyReadBack(entity, readBack);
+        if ((deps.pending?.get(entity.id)?.rev ?? 0) <= entity.rev) deps.pending?.remove(entity.id);
+        return mismatches.length === 0
+          ? { status: 'confirmed' }
+          : { status: 'different', mismatches };
+      }
+    } catch {
+      // Try again: the node may still be building the resource.
     }
     if (attempt < attempts) await sleep(delay);
   }
-  return { status: 'verification-failed', mismatches };
+  return { status: 'not-yet' };
+}
+
+/** Background check of a pending publish: about ten minutes by default. */
+export async function confirmPublished(
+  deps: SaveDeps,
+  entity: AnyEntity,
+  attempts = 60,
+): Promise<'confirmed' | 'different' | 'not-yet'> {
+  return (
+    await readBackUntil(
+      { ...deps, readBackDelayMs: deps.readBackDelayMs ?? 10_000 },
+      entity,
+      attempts,
+    )
+  ).status;
 }
 
 function errorMessage(error: unknown): string {

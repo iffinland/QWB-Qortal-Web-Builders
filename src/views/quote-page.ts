@@ -1,6 +1,6 @@
 import type { ContentBundle } from '../content/schema';
 import { PROJECT_TYPES, buildEnquiry } from '../content/enquiry';
-import { OWNER_QMAIL, normalizeContactLink } from '../content/contact-link';
+import { siteQmailLink } from '../content/contact-link';
 import { siteUi } from '../content/site-ui';
 import { copyText } from '../ui/clipboard';
 import { escapeHtml } from '../ui/html';
@@ -90,7 +90,7 @@ ${questions}
   };
 }
 
-function mountQuoteForm(root: HTMLElement, { publishingName }: ViewContext): void {
+function mountQuoteForm(root: HTMLElement, { content, publishingName }: ViewContext): void {
   const form = root.querySelector<HTMLFormElement>('.quote-form');
   const output = root.querySelector<HTMLTextAreaElement>('#quote-text');
   const mail = root.querySelector<HTMLAnchorElement>('[data-quote-mail]');
@@ -99,7 +99,8 @@ function mountQuoteForm(root: HTMLElement, { publishingName }: ViewContext): voi
   const goal = root.querySelector<HTMLTextAreaElement>('#quote-goal');
   if (!form || !output || !mail || !copy || !hint || !goal) return;
 
-  const mailHref = normalizeContactLink(OWNER_QMAIL, publishingName);
+  // The same recipient as the contact section, so the owner sets it in one place.
+  const mailHref = siteQmailLink(content.site, publishingName);
   const update = (): void => {
     const data = new FormData(form);
     const read = (name: string): string => {
